@@ -1,183 +1,181 @@
 # Northstar RAG + LoRA Lab
 
-Use this repository as a **template** for your hybrid language-model
-project. Build an assistant for the fictional Northstar customer-support team
-that retrieves current policy evidence and uses a locally trained LoRA adapter to produce concise,
-evidence-aware replies. Create pull requests in your own copy even if you are
-working alone, and use them to track your progress.
+Does fine-tuning help a support assistant follow policy, or just make its answers look better?
 
-This assignment combines the earlier work on
-retrieval-augmented generation (RAG),
-vector search, and parameter-efficient fine-tuning.
-It follows the earlier strategy lesson by turning the selected hybrid pattern
-into an assessed implementation with a real local fine-tuning run and a
-measured comparison against a baseline RAG system.
+This project compares the same small language model with and without a trained LoRA adapter. Both get the same question and retrieved policy passages. Everything runs locally; no paid API or server is needed.
 
-## What LoRA trains
+[Project brief](project-description.md) · [Evaluation report](reports/evaluation_report.md)
 
-[The 16 examples](data/training/instruction_examples.jsonl) each provide a
-support question, policy evidence, and a target reply. The planned training
-keeps SmolLM2 frozen, updates a small LoRA adapter, and computes loss only
-on the assistant reply tokens.
+## How the comparison works
 
-The adapter practices concise replies, citing the policy, and declining when
-the evidence is insufficient. Retrieval still supplies the current policy
-at runtime; the evaluation questions are not used in training.
+1. Load the support policies and split them into passages.
+2. Use MiniLM embeddings and local Qdrant to find relevant passages.
+3. Give the same evidence to both systems:
+   - **Baseline RAG:** the unchanged SmolLM2 language model.
+   - **RAG + LoRA:** SmolLM2 with the trained adapter switched on.
+4. Check the replies and compare the results on 14 evaluation questions.
 
-## Learning Objectives
+If the best retrieval score is too low, the system declines to answer. Otherwise, it generates a reply and checks that its citations refer to the retrieved sources.
 
-By the end of this repository, you should be able to:
+A valid citation does **not** prove that the answer is correct. The [evaluation report](reports/evaluation_report.md) shows cases where the adapter improved citation formatting but still gave incorrect advice. This is a learning project, not a customer support service.
 
-- Build a hybrid RAG + LoRA system with a real, locally trained adapter.
-- Benchmark the hybrid system against a baseline RAG pipeline on the same
-  held-out cases.
-- Separate retrieval quality from answer relevance, faithfulness, response
-  style, and abstention behavior.
-- Decide whether adaptation adds enough value to justify its training,
-  deployment, and maintenance cost.
+## Retrieval flow
 
-## Learning Path
+Both systems use the same search results. The passages keep their source IDs so the replies can cite them.
 
 ```mermaid
 flowchart LR
-    A["Policy sources"] --> B["Chunk, embed, and index"]
-    C["Training examples"] --> D["Train LoRA adapter"]
-    Q["Held-out question"] --> E["Retrieve current evidence"]
-    B --> E
-    E --> F["Baseline RAG"]
-    E --> G["Hybrid RAG + LoRA"]
-    D --> G
-    F --> H["Shared evaluation"]
-    G --> H
-    H --> I["Decision report"]
+    P[Policy files] --> C[Split into passages]
+    C --> E[MiniLM embeddings]
+    E --> I[Local Qdrant index]
+    Q[Question] --> V[MiniLM question embedding]
+    V --> S[Search for similar passages]
+    I --> S
+    S --> R[Top passages with source IDs and scores]
 ```
 
-| File / Folder | Description |
+## Evaluation flow
+
+Retrieve once per question, then compare the base language model with the same model using LoRA. The evaluation questions are not used in training.
+
+```mermaid
+flowchart TD
+    Q[Evaluation question] --> R[Retrieve policy passages once]
+    R --> B[Baseline RAG]
+    R --> L[RAG + LoRA]
+    B --> C[Collect reply and decision]
+    L --> C
+    X[Expected sources and scoring criteria]
+    R --> M[Score retrieval]
+    X --> M
+    C --> A[Score replies and abstentions]
+    X --> A
+    M --> F[Per-question results and summary report]
+    A --> F
+
+    classDef inputs fill:#fef3c7,stroke:#b45309,color:#451a03
+    classDef retrieval fill:#dbeafe,stroke:#2563eb,color:#172554
+    classDef models fill:#ede9fe,stroke:#7c3aed,color:#2e1065
+    classDef scores fill:#dcfce7,stroke:#15803d,color:#052e16
+    classDef report fill:#fed7aa,stroke:#ea580c,color:#431407
+    class Q,X inputs
+    class R retrieval
+    class B,L,C models
+    class M,A scores
+    class F report
+```
+
+| Color | What it marks |
 |---|---|
-| [**Project Description**](project-description.md) | Scenario, milestones, deliverables, and acceptance checklist. |
+| 🟨 Amber | Evaluation question and expected results |
+| 🟦 Blue | Shared policy retrieval |
+| 🟪 Purple | Baseline and LoRA replies and decisions |
+| 🟩 Green | Retrieval and answer scoring |
+| 🟧 Orange | Per-question results and summary report |
 
-### Additional Folders and Files
+Retrieval scores ask whether we found the right sources. Answer scores use term matches, citation rules, and the expected answer-or-abstain decision. They do not prove factual correctness.
 
-| File / Folder | Description |
+## What the adapter learns
+
+The [16 training examples](data/training/instruction_examples.jsonl) each contain a question, policy evidence, and a target reply. They demonstrate short support replies, policy citations, and when to decline an answer.
+
+### Example: A refund without an order ID
+
+| Part | Training example |
 |---|---|
-| [**data/knowledge_base**](data/knowledge_base/) | Approved support policies the assistant may cite. |
-| [**data/training**](data/training/) | Example support replies for training the LoRA adapter. |
-| [**data/evaluation**](data/evaluation/) | Labeled questions for benchmarking both systems. |
-| [**.env.example**](.env.example) | Local model and retrieval configuration template. |
-| [**pyproject.toml**](pyproject.toml) | Project configuration and dependencies. |
-| [**uv.lock**](uv.lock) | Dependency lock file. |
+| Question | A customer requests a refund after 12 days but did not provide an order ID. Draft the reply. |
+| Policy and guidance | Standard purchases are refundable within 30 calendar days when the customer provides the order ID. Do not invent exceptions. Ask for missing information. |
+| Target reply | The purchase may be eligible, but the order ID is required. Ask the customer to provide it before starting the refund. `[refunds]` |
 
-## Setup
+**Only the target reply counts toward the training loss.** The question and policy are inputs. Training keeps the base language model frozen and updates only the LoRA adapter.
 
-Use [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.13.5 or newer
-and Python 3.13.17 or a newer 3.13 patch release, as defined in
-[`.python-version`](.python-version).
+During training, the policy passage is already included in the example. Retrieval only runs when the system answers a new question. The [evaluation questions](data/evaluation/cases.json) are kept out of training.
 
-> [!NOTE]
-> Throughout these steps, text in angle brackets like `<repo-name>` is a **placeholder**. Replace it, including the `< >` brackets, with your own value. For example, `cd <repo-name>` becomes `cd mle-finetuning-rag-project`.
+## Run it
 
-### 1. Create the Repository from the Template
+Use uv 0.13.5 or newer and Python 3.13.17 or a later 3.13 patch. Run the commands from the repository root.
 
-Click **Use this template** on GitHub.
-
-When creating the repository:
-
-- Set yourself as the **Owner**
-- Choose a repository name
-- Disable **Include all branches**
-- Click **Create repository**
-
-> [!IMPORTANT]
-> If you are working in pairs or groups, only **one person** should complete this step.
-
----
-
-### 2. Add Collaborators (Pairs/Groups Only)
-
-If working with teammates:
-
-1. Open the repository on GitHub
-2. Go to **Settings → Collaborators**
-3. Add your teammates as collaborators
-4. Share the repository link with your team
-
-Teammates should accept the invitation before continuing.
-
----
-
-### 3. Clone the Repository
-
-Copy the SSH URL from the **Code** button on GitHub, then run:
+### 1. Install the dependencies
 
 ```bash
-git clone <copied-ssh-url>
+uv sync --locked
 ```
 
-The copied SSH URL will look like `git@github.com:<your-username>/<repo-name>.git`.
+The first model run downloads the public model weights. Training uses Apple MPS when available, otherwise CPU.
 
----
+### 2. Train and compare
 
-### 4. Move into the Project Folder and Install Dependencies
-
-The command below installs all dependencies and creates a virtual environment in `.venv/`.
+Choose a new directory for the run:
 
 ```bash
-cd <repo-name>
-uv sync
+export NORTHSTAR_ARTIFACT_DIR=artifacts/run-01
+uv run --locked python tools/run_comparison.py train-and-evaluate
 ```
 
-Keep generated adapters, vector storage, and evaluation traces out of Git.
+The script trains the adapter, saves it, then reloads it to compare both systems. It prints the scores and the location of the reports.
 
----
+Training will not overwrite an existing adapter. For another training run, change `run-01` to a new name.
 
-### 5. Set Up Environment Variables
+### 3. Run either step on its own
 
-Copy the default local model and retrieval settings:
+To train only:
 
 ```bash
-cp .env.example .env
+uv run --locked python tools/run_comparison.py train
 ```
 
-Use `.env` to override the default settings.
-
-> [!CAUTION]
-> Never commit `.env`. It is git-ignored because environment files often hold secrets. Only `.env.example`, with placeholder or default values, belongs in the repository.
-
----
-
-### 6. Open the Repository in VS Code
-
-> [!NOTE]
-> Make sure you open VS Code from the project root so it automatically detects the environment created by `uv sync`.
-
-Launch VS Code in the project root folder:
+To evaluate a saved adapter without training again:
 
 ```bash
-code .
+uv run --locked python tools/run_comparison.py evaluate
 ```
 
-Select the Python interpreter in `.venv/` created by `uv sync`.
+Keep `NORTHSTAR_ARTIFACT_DIR` set to the directory containing the adapter you want to use.
 
-## Required Deliverables
+## Read the results
 
-Your repository must include:
+Each run saves its files together:
 
-- reproducible policy ingestion, chunking, embedding, indexing, and retrieval,
-- a real local LoRA training command and saved adapter configuration,
-- baseline RAG and hybrid RAG + LoRA answer paths using the same retriever,
-- citation validation and abstention when evidence is unsupported,
-- evaluation code that reports retrieval quality separately from answer
-  relevance, faithfulness, style compliance, and decision accuracy,
-- `reports/evaluation_report.md` with a per-case comparison, failure analysis,
-  threshold decision, and prioritized next experiments,
-- tests covering data contracts, retrieval metadata, unsupported questions,
-  citations, and report generation,
-- a concise README explaining architecture, commands, and conclusions.
+```text
+artifacts/run-01/
+├── adapter/                     # Weights and training record
+└── reports/
+    ├── evaluation.json          # Replies, evidence, scores, and run settings
+    └── threshold_review.json    # Separate retrieval probes
+```
 
-## References & Further Reading
+Start with the individual replies, not just the average score:
 
-- [Hugging Face Causal Language Modeling](https://huggingface.co/docs/transformers/tasks/language_modeling)
-- [Sentence Transformers Semantic Search](https://www.sbert.net/examples/sentence_transformer/applications/semantic-search/README.html)
-- [Hugging Face PEFT LoRA guide](https://huggingface.co/docs/peft/developer_guides/lora)
-- [Qdrant Local Quickstart](https://qdrant.tech/documentation/quickstart/)
-- [Ragas Metrics](https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/)
+- Did retrieval find the right policy?
+- Did the answer follow it and include a valid citation?
+- Did the system decline questions the policies could not answer?
+
+The automatic checks use term matches and citation rules. They can miss wrong claims or reject good paraphrases. A rejected reply failed a check; an abstention means the system declined to answer. They are scored separately.
+
+For runs containing only unsupported questions, retrieval recall and MRR are not applicable and appear as `null`. The report still scores abstentions.
+
+The training and evaluation records each get a content fingerprint. Changing a record, selecting a subset, or changing the order changes that fingerprint. The training source file has a separate hash for the adapter reload check.
+
+## Settings
+
+Defaults live in [settings.py](src/northstar/settings.py). You can override the supported settings through environment variables or an optional `.env` file; see [.env.example](.env.example). Environment variables take precedence.
+
+Keep `.env`, trained adapters, and generated reports out of Git. The written [evaluation report](reports/evaluation_report.md) belongs in Git; it explains the findings and limitations.
+
+## Tests
+
+Tests are grouped by component and marked as `unit` or `integration`. To check the training and evaluation code:
+
+```bash
+HF_HUB_OFFLINE=1 uv run --locked python -m pytest -q \
+  tests/answering tests/evaluation tests/data/test_dataset.py
+```
+
+These tests do not download models. The real training and comparison run is a separate check.
+
+## Where to look in the code
+
+- [run_comparison.py](tools/run_comparison.py) connects the steps.
+- [training.py](src/northstar/training.py) trains and saves the adapter.
+- [generation.py](src/northstar/generation.py) builds prompts, switches the adapter, and checks replies.
+- [evaluation.py](src/northstar/evaluation.py) compares both systems and writes the reports.
