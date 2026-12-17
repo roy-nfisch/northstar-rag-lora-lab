@@ -76,9 +76,11 @@ If the training examples change, the old adapter is no longer used and its saved
 
 If the best retrieval score is too low, the system declines to answer. Otherwise, it generates a reply and checks that its citations refer to the retrieved sources.
 
-**Current result:** LoRA improved citation formatting, but both systems declined only 2 of 4 unsupported questions. Some accepted replies contradicted policy. The unsupported-question requirement is not met; do not use this assistant for customers.
+**Current result:** LoRA improved citation formatting, but both systems declined only 2 of 4 unsupported questions. Some accepted replies contradicted policy: a valid citation does **not** prove correctness. The unsupported-question requirement is not met. This is a learning project, not a customer support service; see the [evaluation report](reports/evaluation_report.md) for the failures.
 
-A valid citation does **not** prove that the answer is correct. The [evaluation report](reports/evaluation_report.md) shows cases where the adapter improved citation formatting but still gave incorrect advice. This is a learning project, not a customer support service.
+Given more time and suitable hardware, I would test a stronger LLM to see
+whether it follows the retrieved policies more reliably. This is a possible
+future experiment, not a planned change or a guaranteed fix.
 
 ## Retrieval flow
 
@@ -175,6 +177,25 @@ The automatic checks use term matches and citation rules. They can miss wrong cl
 For runs containing only unsupported questions, retrieval recall and mean reciprocal rank (MRR) are not applicable and appear as `null`. The report still scores abstentions.
 
 The training and evaluation records each get a content fingerprint. Changing a record, selecting a subset, or changing the order changes that fingerprint. The training source file has a separate hash for the adapter reload check.
+
+## Review answers on separate development questions
+
+Use the [development questions](data/development/questions.json) to inspect
+changes before rerunning the benchmark. Each question includes the expected
+policy source and a short answer guide. These are working examples, not an
+independent test or an automatic correctness score.
+
+```bash
+HF_HUB_OFFLINE=1 uv run --locked python tools/check_development.py \
+  --output artifacts/development/current.json
+```
+
+The saved file includes raw replies, rejection reasons, retrieved passages,
+settings and content fingerprints. Existing output files are not overwritten.
+Use `--top-k` or `--max-new-tokens` to try one setting at a time without
+changing the app defaults. Read the replies: more accepted answers can also
+mean more accepted mistakes. See the [report](reports/evaluation_report.md)
+for the latest findings.
 
 ## Settings
 

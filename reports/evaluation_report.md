@@ -53,6 +53,37 @@ the evidence.
 
 ## Examples that explain the result
 
+### Round 1 follow-up: smaller context did not solve reliability
+
+We tried 12 separate development questions: eight supported by the policies
+and four that should be declined. We compared retrieving one or three
+passages and allowing 80 or 160 output tokens. The threshold stayed at 0.40;
+the adapter, prompt and citation checks were unchanged.
+
+With 80 tokens, retrieving one passage increased accepted LoRA replies from
+5/8 to 8/8 on supported questions. But it also returned an invented minimum
+password length of 12. Neither setup safely handled the passcode-recovery
+question. Allowing more tokens did not solve these factual mistakes.
+
+**We did not adopt these changes. Passing more replies is not the same as
+answering more questions correctly.** The app still uses three passages,
+80 output tokens and the original checks. We did not add another strict
+gate. Existing rejections and factual errors remain.
+
+The unchanged 14-question benchmark reproduced the previous non-timing
+results: 0/10 baseline and 8/10 LoRA replies passed on supported questions;
+both declined 2/4 unsupported questions. This is a regression rerun, not a
+fresh independent test. This follow-up did not demonstrate a safe
+reliability improvement.
+
+The development records are in
+[data/development/questions.json](../data/development/questions.json).
+Their expected answers were checked against the policy files, not reviewed
+by an independent domain expert. The development runner saves both raw
+and checked replies for inspection; it does not grade factual correctness.
+
+### Examples from the benchmark
+
 | Question | What happened |
 |---|---|
 | What should support collect for a duplicate payment? | Both replies included the needed details, but only LoRA added a valid citation. |
@@ -80,9 +111,14 @@ rejections, but they cannot identify every wrong answer that passes.
 4. **Is LoRA worth the extra work?** Not for customer use based on these
    results. The original eight-epoch training took 18.9 seconds on the Mac
    GPU, but maintaining another model artifact is not justified by this gain.
-5. **What should we test next?** New questions reviewed by a policy expert,
+5. **What could we test next?** New questions reviewed by a policy expert,
    including questions the policies cannot answer. Score correctness and
    useful answers separately, without tuning to that test.
+
+Given more time and suitable hardware, I would test a stronger LLM to see
+whether it follows the retrieved policies more reliably. That experiment
+would use separate development questions and the unchanged benchmark.
+It is a future option, not a planned change or a guaranteed fix.
 
 ## Details for checking the experiment
 
