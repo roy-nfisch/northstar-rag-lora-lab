@@ -94,3 +94,5 @@ button:hover {background:var(--accent-deep)}
 summary {cursor:pointer}
 small {font:13px var(--mono);color:var(--accent)}
 @media(max-width:850px){.width{width:92%}.top-inner{flex-wrap:wrap;gap:10px;padding:12px 0}nav{order:3;width:100%;gap:14px}.grid{grid-template-columns:1fr;gap:0}form,article,aside{padding:16px}}
+
+.reply-warning {background:#fff7ed;border-left:4px solid #ea580c;padding:12px;color:#7c2d12}

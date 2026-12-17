@@ -164,3 +164,24 @@ def test_changed_cases_require_restart_before_benchmark(client):
         rerun = restarted.post("/api/evaluate")
         assert rerun.is_success
         assert rerun.json()["rows"][0]["question"] == cases[0]["question"]
+
+
+@pytest.mark.parametrize(
+    "reason", ["generation reached token limit", "missing or unrecognised citation"]
+)
+def test_failed_reply_logs_only_category(client, monkeypatch, caplog, reason):
+    private_question = "PRIVATE CUSTOMER QUESTION"
+    private_reply = "PRIVATE GENERATED TEXT"
+
+    def rejected(self, question, hits, hybrid=False):
+        return Answer("rejected", "", private_reply, 0, reason)
+
+    monkeypatch.setattr(api.Generator, "answer", rejected)
+    with caplog.at_level("WARNING", logger="northstar.api"):
+        response = client.post("/api/ask", json={"question": private_question})
+    assert response.is_success
+    assert response.json()["answers"]["baseline"]["reason"] == reason
+    assert f"mode=baseline reason={reason}" in caplog.text
+    assert "max_new_tokens=80" in caplog.text
+    assert private_question not in caplog.text
+    assert private_reply not in caplog.text

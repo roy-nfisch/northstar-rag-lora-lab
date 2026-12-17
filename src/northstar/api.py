@@ -1,6 +1,7 @@
 """Local Northstar workspace. Run a single worker on loopback."""
 
 import json
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Lock
@@ -16,6 +17,8 @@ from .generation import Generator, adapter_training_source_matches
 from .retrieval import Retriever
 from .settings import load_settings
 from .training import train
+
+logger = logging.getLogger(__name__)
 
 
 class Question(BaseModel):
@@ -94,6 +97,14 @@ class Northstar:
         answers = {"baseline": model.answer(question, hits)}
         if model.has_adapter:
             answers["hybrid"] = model.answer(question, hits, hybrid=True)
+        for mode, answer in answers.items():
+            if answer.status == "rejected":
+                logger.warning(
+                    "Reply rejected: mode=%s reason=%s max_new_tokens=%d",
+                    mode,
+                    answer.reason,
+                    self.settings.max_new_tokens,
+                )
         return {"answers": answers, "evidence": hits, "warning": warning}
 
     def saved_results(self):
