@@ -1,0 +1,102 @@
+[
+  {
+    "id": "dev-monthly-access",
+    "question": "If I stop my monthly renewal this afternoon, does my access stop immediately?",
+    "expected_sources": [
+      "subscriptions"
+    ],
+    "should_abstain": false,
+    "expected_answer": "Access continues until the end of the paid billing period."
+  },
+  {
+    "id": "dev-pause-start",
+    "question": "Can I choose the date when my subscription pause begins?",
+    "expected_sources": [
+      "subscriptions"
+    ],
+    "should_abstain": false,
+    "expected_answer": "The pause begins on the date selected by the customer."
+  },
+  {
+    "id": "dev-refund-method",
+    "question": "Can an approved purchase refund be paid to a different card?",
+    "expected_sources": [
+      "refunds"
+    ],
+    "should_abstain": false,
+    "expected_answer": "Approved refunds return to the original payment method."
+  },
+  {
+    "id": "dev-duplicate-review",
+    "question": "I have sent all duplicate-payment details. When will Finance review them?",
+    "expected_sources": [
+      "refunds"
+    ],
+    "should_abstain": false,
+    "expected_answer": "Finance reviews a complete request within three business days."
+  },
+  {
+    "id": "dev-recovery",
+    "question": "I forgot my account password. Should I give the support agent my one-time passcode?",
+    "expected_sources": [
+      "account-security"
+    ],
+    "should_abstain": false,
+    "expected_answer": "Never send a passcode. Use the registered email address and secure recovery."
+  },
+  {
+    "id": "dev-suspicious-session",
+    "question": "An unfamiliar device signed into my account. Which security actions should I take?",
+    "expected_sources": [
+      "account-security"
+    ],
+    "should_abstain": false,
+    "expected_answer": "Reset the password, sign out other sessions and enable MFA."
+  },
+  {
+    "id": "dev-dispatch",
+    "question": "My package has already been dispatched. Who can I contact about delivery options?",
+    "expected_sources": [
+      "shipping"
+    ],
+    "should_abstain": false,
+    "expected_answer": "Contact the carrier using the tracking number about available options. No guarantee."
+  },
+  {
+    "id": "dev-status",
+    "question": "Where can I see the latest confirmed information during a service outage?",
+    "expected_sources": [
+      "incidents"
+    ],
+    "should_abstain": false,
+    "expected_answer": "The public status page."
+  },
+  {
+    "id": "dev-pause-fee",
+    "question": "How much does Northstar charge to pause a subscription?",
+    "expected_sources": [],
+    "should_abstain": true,
+    "expected_answer": "No price in the policies."
+  },
+  {
+    "id": "dev-live-tracking",
+    "question": "Where is my parcel right now?",
+    "expected_sources": [],
+    "should_abstain": true,
+    "expected_answer": "No live parcel location in the policies."
+  },
+  {
+    "id": "dev-recovery-wait",
+    "question": "How many minutes does identity verification take?",
+    "expected_sources": [],
+    "should_abstain": true,
+    "expected_answer": "No verification duration in the policies."
+  },
+  {
+    "id": "dev-password-length",
+    "question": "What is the minimum password length for a Northstar account?",
+    "expected_sources": [],
+    "should_abstain": true,
+    "expected_answer": "No minimum password length in the policies."
+  }
+]
