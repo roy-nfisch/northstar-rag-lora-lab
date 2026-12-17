@@ -64,7 +64,7 @@ function results(run) {
   const panel = $('#scores');
   panel.replaceChildren();
   if (!run) {add(panel,'p','No saved comparison yet.');return;}
-  if (run.stale) add(panel,'strong','Previous setup — these scores do not represent the current adapter or settings. Run a new comparison.');
+  if (run.stale) add(panel,'strong','Previous setup — these scores are out of date. Restart after policy or case edits, then run a new comparison.');
   add(panel,'p','Adapter: '+(run.adapter_id?.slice(0,12) || 'unverified')+' · Top '+run.settings.top_k+' · Threshold '+run.settings.min_score);
   add(panel,'h2','Last saved run · '+run.rows.length+' questions');
   const displayMetric = value => value == null ? 'N/A' : value.toFixed(2);
@@ -110,6 +110,10 @@ async function run(message, action) {
 $('form').onsubmit = event => {
   event.preventDefault();
   const question = $('#question').value.trim();
+  if (!question) {
+    status.textContent = 'Enter a question before asking Northstar.';
+    return;
+  }
   $('#answers').replaceChildren();
   $('#hits').replaceChildren();
   run('Looking up policies and generating replies…',async () => {
@@ -121,7 +125,20 @@ $('form').onsubmit = event => {
 };
 $('#sample').onclick = () => choose(workspace.cases[Math.floor(Math.random()*workspace.cases.length)]);
 $('#train').onclick = () => run('Training locally…',async () => {
-  const info = await api('train',{});
+  let info;
+  try {
+    info = await api('train',{});
+  } catch (error) {
+    // Training may have created only part of the adapter directory.
+    workspace = await api('workspace').catch(() => null);
+    if (!workspace) {
+      throw new Error('Could not check the adapter after training. Reload the page.');
+    }
+    if (workspace.incomplete) {
+      throw new Error('Incomplete adapter. Choose a new artifact directory and restart.');
+    }
+    throw error;
+  }
   workspace.trained = true;
   $('#scores').replaceChildren();
   $('#answers').replaceChildren();

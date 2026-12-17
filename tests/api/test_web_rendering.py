@@ -12,7 +12,7 @@ NODE = shutil.which("node")
 
 @pytest.mark.unit
 @pytest.mark.skipif(NODE is None, reason="Install Node to run the DOM harness")
-def test_results_render_when_retrieval_metrics_are_unavailable():
+def test_result_rendering_and_form_errors():
     result = subprocess.run(
         [
             NODE,
