@@ -52,7 +52,13 @@ def client(monkeypatch, tmp_path):
 
 
 def test_local_ui_and_shared_retrieval(client):
-    assert "Northstar" in client.get("/").text
+    page = client.get("/").text
+    assert "<title>Northstar RAG + LoRA Lab</title>" in page
+    assert "Northstar Support" not in page
+    assert (
+        client.get("/openapi.json").json()["info"]["title"]
+        == "Northstar RAG + LoRA Lab"
+    )
     assert client.get("/app.js").is_success
     assert not client.get("/api/workspace").json()["trained"]
     assert client.post("/api/evaluate").status_code == 409
@@ -73,6 +79,65 @@ def test_busy_and_foreign_requests(client):
         == 403
     )
     assert client.post("/api/ask", json={"question": ""}).status_code == 422
+
+
+def test_health_monitoring_and_serving_guards(client, monkeypatch):
+    service = api.app.state.workspace
+    service.settings.serve_only = True
+    assert client.get("/health").json() == {"status": "ok", "serve_only": True}
+    assert client.get("/api/workspace").json()["serve_only"] is True
+    monkeypatch.setattr(service, "train_adapter", lambda: pytest.fail("must not train"))
+    monkeypatch.setattr(service, "evaluate", lambda: pytest.fail("must not evaluate"))
+    assert client.post("/api/train").status_code == 403
+    assert client.post("/api/evaluate").status_code == 403
+    before = client.get("/api/metrics").json()
+    question = "PRIVATE-QUESTION"
+    assert client.post("/api/ask", json={"question": question}).status_code == 200
+    after = client.get("/api/metrics").json()
+    assert after["requests"] == before["requests"] + 2
+    assert after["client_errors"] == 2
+    assert after["server_errors"] == 0
+    assert after["answers"]["baseline"]["abstained"] == 1
+    assert after["mean_response_seconds"] >= 0
+    assert question not in json.dumps(after)
+
+
+def test_monitoring_counts_failures_without_logging_content(
+    client, monkeypatch, caplog
+):
+    service = api.app.state.workspace
+
+    def fail(question):
+        raise RuntimeError("PRIVATE-REPLY")
+
+    monkeypatch.setattr(service, "compare", fail)
+    # TestClient reraises application errors after the middleware records them.
+    with pytest.raises(RuntimeError, match="PRIVATE-REPLY"):
+        client.post("/api/ask", json={"question": "PRIVATE-QUESTION"})
+    metrics = client.get("/api/metrics").json()
+    assert metrics["server_errors"] == 1
+    assert "PRIVATE" not in json.dumps(metrics)
+    assert "PRIVATE" not in caplog.text
+
+
+def test_monitoring_includes_blocked_origins_and_invalid_hosts(client):
+    assert (
+        client.post("/api/ask", headers={"Origin": "http://other.invalid"}).status_code
+        == 403
+    )
+    assert client.get("/health", headers={"Host": "other.invalid"}).status_code == 400
+    assert client.get("/api/metrics").json()["client_errors"] == 2
+
+
+def test_prometheus_scrape_uses_the_same_private_counters(client):
+    client.post("/api/ask", json={"question": "PRIVATE-QUESTION"})
+    reply = client.get("/metrics", headers={"Host": "northstar:8765"})
+    assert reply.status_code == 200
+    assert reply.headers["content-type"] == "text/plain; version=0.0.4; charset=utf-8"
+    assert 'northstar_answers_total{mode="baseline",status="abstained"} 1' in reply.text
+    assert "PRIVATE" not in reply.text
+    assert "# TYPE northstar_http_requests_total counter" in reply.text
+    assert reply.text.endswith("\n")
 
 
 def write_adapter(settings):
@@ -214,7 +279,7 @@ def test_changed_cases_require_restart_before_benchmark(client):
     assert client.get("/api/results").json()["stale"]
     response = client.post("/api/evaluate")
     assert response.status_code == 409
-    assert response.json()["detail"] == "Evaluation cases changed. Restart Northstar."
+    assert response.json()["detail"] == "Evaluation cases changed. Restart the lab."
 
     with TestClient(api.app) as restarted:
         assert (

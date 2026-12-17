@@ -56,13 +56,14 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 12px;
-  white-space: nowrap;
+  white-space: normal;
 }
 .brand-light {
   color: var(--muted);
   font-weight: 510;
 }
 .brand-icon {
+  flex-shrink: 0;
   display: grid;
   place-items: center;
   width: 35px;

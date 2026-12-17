@@ -102,8 +102,8 @@ async function run(message, action) {
   finally {
     for (const button of document.querySelectorAll('button')) button.disabled = !workspace;
     $('#question').readOnly = false;
-    $('#train').disabled = !workspace || workspace.trained || workspace.incomplete;
-    $('#evaluate').disabled = !workspace?.trained;
+    $('#train').disabled = !workspace || workspace.serve_only || workspace.trained || workspace.incomplete;
+    $('#evaluate').disabled = !workspace?.trained || workspace.serve_only;
   }
 }
 
@@ -111,7 +111,7 @@ $('form').onsubmit = event => {
   event.preventDefault();
   const question = $('#question').value.trim();
   if (!question) {
-    status.textContent = 'Enter a question before asking Northstar.';
+    status.textContent = 'Enter a question before comparing replies.';
     return;
   }
   $('#answers').replaceChildren();
@@ -149,6 +149,7 @@ $('#evaluate').onclick = () => run('Comparing both systems…',async () => resul
 run('Loading policies…',async () => {
   workspace = await api('workspace');
   $('#settings').textContent = 'Top '+workspace.top_k+' · Minimum top score '+workspace.threshold;
+  if (workspace.serve_only) $('#settings').textContent += ' · Serving only: train and compare on the host';
   for (const item of workspace.cases) {
     const card = add($('#questions'),'article','');
     add(card,'h2',item.question);

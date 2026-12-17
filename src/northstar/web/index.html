@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Northstar Support</title><link rel="stylesheet" href="/style.css">
+<title>Northstar RAG + LoRA Lab</title><link rel="stylesheet" href="/style.css">
 <script type="module" src="/app.js"></script></head>
 <body>
 <header class="top"><div class="width top-inner">
-<a class="brand" href="/"><span class="brand-icon">✦</span><span>Northstar <span class="brand-light">Support</span></span></a>
+<a class="brand" href="/"><span class="brand-icon">✦</span><span>Northstar <span class="brand-light">RAG + LoRA Lab</span></span></a>
 <nav><a href="#ask">Ask</a><a href="#cases">Cases</a><a href="#evaluation">Evaluation</a><a href="#index">Index</a></nav>
 <a href="/docs">API docs ↗</a></div></header>
 <main class="width">
@@ -15,7 +15,7 @@
 <div class="grid"><div>
 <form><label for="question">Question</label>
 <textarea id="question" maxlength="2048" rows="3" required placeholder="How long does standard shipping take?"></textarea>
-<div class="actions"><button type="button" class="secondary" id="sample">Random question</button><button>Ask Northstar</button></div></form>
+<div class="actions"><button type="button" class="secondary" id="sample">Random question</button><button>Compare replies</button></div></form>
 <div id="answers" aria-live="polite"></div></div>
 <aside><h2>Ranked evidence</h2><p id="settings"></p><div id="hits"></div></aside></div></section>
 <section hidden id="cases"><h1>Test cases</h1><p>Choose a held-out question to try it in Ask. Expected sources are for scoring only.</p><div id="questions"></div></section>

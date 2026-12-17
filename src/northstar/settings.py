@@ -18,6 +18,8 @@ class Settings(BaseModel):
     embedding_revision: str = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
     data_dir: Path = Path("data")
     artifact_dir: Path = Path("artifacts/local-hybrid")
+    # Operational switch, not a model setting: do not invalidate saved scores.
+    serve_only: bool = Field(default=False, exclude=True)
     top_k: int = Field(default=3, gt=0, le=20, strict=True)
     min_score: float = Field(default=0.40, ge=0, le=1)
     chunk_tokens: int = Field(default=256, gt=16, le=256, strict=True)
@@ -45,6 +47,7 @@ def load_settings() -> Settings:
     overrides = {}
     for field in (
         "artifact_dir",
+        "serve_only",
         "top_k",
         "min_score",
         "epochs",
