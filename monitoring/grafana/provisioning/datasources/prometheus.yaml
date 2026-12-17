@@ -1,0 +1,13 @@
+apiVersion: 1
+# Replace the earlier display name while keeping the dashboard's stable UID.
+deleteDatasources:
+  - name: Northstar Prometheus
+    orgId: 1
+datasources:
+  - name: Northstar RAG + LoRA Lab Prometheus
+    uid: northstar-prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
