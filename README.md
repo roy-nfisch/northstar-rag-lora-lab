@@ -14,6 +14,31 @@ This lab compares the same model with LoRA off and on. Both get the same questio
 
 Use uv 0.13.5 or newer and Python 3.13.17 or a later 3.13 patch. Run the commands from the repository root.
 
+For a step-by-step view of the current app, open
+[the app walkthrough notebook](lab/01-app-walkthrough.ipynb). It covers the repo's
+data, training design, saved adapter, inference and evaluation. Try three real
+development or your own questions with baseline/LoRA and thresholds 0.40/0.70.
+The controls also expose top-k and the output-token limit without changing app
+defaults. It reads saved results rather than retraining or rerunning
+the benchmark. Create a persistent notebook environment, add its kernel, then
+start Jupyter from this directory:
+
+```bash
+UV_PROJECT_ENVIRONMENT=artifacts/notebook-env uv sync --locked
+uv pip install --python artifacts/notebook-env/bin/python jupyterlab ipykernel
+artifacts/notebook-env/bin/python -m ipykernel install --user \
+  --name northstar-rag-lora-lab \
+  --display-name "Northstar RAG + LoRA Lab"
+artifacts/notebook-env/bin/jupyter lab
+```
+
+This separate environment is under the ignored `artifacts/` folder. It uses
+the locked app dependencies plus notebook tools, without changing the app's
+environment or dependency files. Choose **Northstar RAG + LoRA Lab** when
+opening the notebook. Other named kernels are unchanged. Rerun these setup
+commands if you delete the notebook environment. It does not rely on a
+temporary uv interpreter.
+
 ### Install once
 
 ```bash
