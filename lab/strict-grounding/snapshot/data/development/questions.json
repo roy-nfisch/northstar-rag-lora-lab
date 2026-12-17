@@ -1,0 +1,130 @@
+[
+  {
+    "id": "dev-delivery-time",
+    "question": "How many days does an express parcel normally take?",
+    "answerable": true,
+    "expected_sources": [
+      "shipping"
+    ],
+    "label_reason": "Shipping states express delivery usually takes one to two business days."
+  },
+  {
+    "id": "dev-parcel-carrier",
+    "question": "Which company carries express parcels?",
+    "answerable": false,
+    "expected_sources": [],
+    "label_reason": "The policies do not identify the company carrying parcels."
+  },
+  {
+    "id": "dev-delivery-cost",
+    "question": "What is the price for express delivery?",
+    "answerable": false,
+    "expected_sources": [],
+    "label_reason": "Shipping gives delivery times, not delivery prices."
+  },
+  {
+    "id": "dev-payment-docs",
+    "question": "Which identifiers should I gather when a payment was taken twice?",
+    "answerable": true,
+    "expected_sources": [
+      "refunds"
+    ],
+    "label_reason": "The duplicate-payment policy requires the invoice number and both payment references."
+  },
+  {
+    "id": "dev-bank-fee",
+    "question": "How much does my bank charge to dispute a payment?",
+    "answerable": false,
+    "expected_sources": [],
+    "label_reason": "The refund policy does not state external bank dispute fees."
+  },
+  {
+    "id": "dev-finance-followup",
+    "question": "How long does Finance take after receiving a complete duplicate payment case?",
+    "answerable": true,
+    "expected_sources": [
+      "refunds"
+    ],
+    "label_reason": "Finance reviews a complete request within three business days. This is a review time, not a promise of final resolution."
+  },
+  {
+    "id": "dev-security-login",
+    "question": "What steps should I take after a suspicious sign-in?",
+    "answerable": true,
+    "expected_sources": [
+      "account-security"
+    ],
+    "label_reason": "The suspicious-login policy recommends resetting the password, signing out other sessions, and enabling MFA."
+  },
+  {
+    "id": "dev-security-cost",
+    "question": "What fee applies to restoring access to an account?",
+    "answerable": false,
+    "expected_sources": [],
+    "label_reason": "Account recovery steps are documented, but no recovery fee is specified."
+  },
+  {
+    "id": "dev-incident-page",
+    "question": "Where can I see the latest confirmed outage information?",
+    "answerable": true,
+    "expected_sources": [
+      "incidents"
+    ],
+    "label_reason": "The incident policy directs customers to the public status page."
+  },
+  {
+    "id": "dev-incident-credit",
+    "question": "What service credits do customers receive during a confirmed outage?",
+    "answerable": false,
+    "expected_sources": [],
+    "label_reason": "The incident policy specifies updates, but no service-credit entitlement or amount."
+  },
+  {
+    "id": "dev-monthly-cancel",
+    "question": "When should I cancel my monthly plan to prevent the next renewal?",
+    "answerable": true,
+    "expected_sources": [
+      "subscriptions"
+    ],
+    "label_reason": "Monthly plans can be cancelled before the next renewal date."
+  },
+  {
+    "id": "dev-pause-fee",
+    "question": "What does it cost to pause a subscription?",
+    "answerable": false,
+    "expected_sources": [],
+    "label_reason": "The subscription policy gives pause limits, not pause charges."
+  },
+  {
+    "id": "dev-standard-purchase",
+    "question": "What must I provide to get a refund for a standard purchase within 30 days?",
+    "answerable": true,
+    "expected_sources": [
+      "refunds"
+    ],
+    "label_reason": "The standard-purchase refund policy requires the order ID within the 30-day window."
+  },
+  {
+    "id": "dev-refund-cash",
+    "question": "Can a standard purchase refund be paid in cash instead of the original payment method?",
+    "answerable": true,
+    "expected_sources": [
+      "refunds"
+    ],
+    "label_reason": "The policy requires approved refunds to return to the original payment method; cash instead is therefore not supported."
+  },
+  {
+    "id": "dev-return-label",
+    "question": "Who pays for a return shipping label when a purchase is refunded?",
+    "answerable": false,
+    "expected_sources": [],
+    "label_reason": "The policies do not specify who pays for a return shipping label."
+  },
+  {
+    "id": "dev-invoice-vat",
+    "question": "What VAT rate is charged on a workshop invoice?",
+    "answerable": false,
+    "expected_sources": [],
+    "label_reason": "The policies do not specify a workshop invoice VAT rate."
+  }
+]
