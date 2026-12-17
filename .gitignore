@@ -7,6 +7,8 @@ dist/
 venv/
 env/
 .env
+.env.*
+!.env.example
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
@@ -21,4 +23,8 @@ Thumbs.db
 
 # Locally generated model and evaluation artifacts
 artifacts/
+# Custom NORTHSTAR_ARTIFACT_DIR also writes an adapter/ subtree.
+adapter/
+*.safetensors
 storage/
+reports/*.json
