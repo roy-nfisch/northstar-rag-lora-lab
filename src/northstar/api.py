@@ -1,0 +1,230 @@
+"""Local Northstar workspace. Run a single worker on loopback."""
+
+import json
+from contextlib import asynccontextmanager
+from pathlib import Path
+from threading import Lock
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from .data import load_data, records_sha256
+from .evaluation import ANSWER_POLICY_VERSION, adapter_id, benchmark
+from .generation import Generator, adapter_training_source_matches
+from .retrieval import Retriever
+from .settings import load_settings
+from .training import train
+
+
+class Question(BaseModel):
+    """Validate the question received by the prediction endpoint."""
+
+    question: str = Field(min_length=1, max_length=2048)
+
+
+class Northstar:
+    """One local index and one language model shared by both answer paths."""
+
+    def __init__(self, settings):
+        self.settings = settings
+        documents, _, self.cases = load_data(settings)
+        self.retriever = Retriever(documents, settings)
+        self.generator = None
+        self.loaded_id = None
+        self.lock = Lock()
+
+    @property
+    def trained(self):
+        """Check that the required adapter files are present, without loading them."""
+        return all(
+            (self.settings.adapter_dir / name).is_file()
+            for name in (
+                "training.json",
+                "adapter_config.json",
+                "adapter_model.safetensors",
+            )
+        )
+
+    def _training_source_is_current(self):
+        """Treat missing or unreadable adapter provenance as incompatible."""
+        try:
+            return adapter_training_source_matches(self.settings)
+        except (OSError, ValueError, AttributeError):
+            return False
+
+    def model(self):
+        """Discard partially loaded or replaced adapters before serving a baseline."""
+        current = adapter_id(self.settings) if self.trained else None
+        if current and not self._training_source_is_current():
+            self.generator = None
+            self.loaded_id = None
+            raise HTTPException(
+                409,
+                "Adapter training source is missing or changed. Train a new adapter.",
+            )
+        if self.generator is None or self.loaded_id != current:
+            self.generator = Generator(self.settings)
+            self.loaded_id = None
+            if current:
+                try:
+                    self.generator.load_adapter()
+                except Exception as error:
+                    # PEFT can modify the base model in place before raising.
+                    self.generator = None
+                    raise HTTPException(
+                        409,
+                        "Adapter could not load. Check its files or train in a new directory.",
+                    ) from error
+                self.loaded_id = current
+        return self.generator
+
+    def compare(self, question):
+        """Compare both answer paths using the same retrieved passages."""
+        hits = self.retriever.search(question, self.settings.top_k)
+        warning = None
+        try:
+            model = self.model()
+        except HTTPException as error:
+            warning = error.detail
+            model = Generator(self.settings)
+        if not self.trained and self.settings.adapter_dir.exists():
+            warning = "Incomplete adapter. Choose a new artifact directory and restart."
+        answers = {"baseline": model.answer(question, hits)}
+        if model.has_adapter:
+            answers["hybrid"] = model.answer(question, hits, hybrid=True)
+        return {"answers": answers, "evidence": hits, "warning": warning}
+
+    def saved_results(self):
+        """Read the last benchmark and flag results from a different setup."""
+        path = self.settings.artifact_dir / "reports" / "evaluation.json"
+        if not path.exists():
+            return None
+        run = json.loads(path.read_text())
+        run["stale"] = (
+            run.get("answer_policy_version") != ANSWER_POLICY_VERSION
+            or not self.trained
+            or not self._training_source_is_current()
+            or run.get("adapter_id") != adapter_id(self.settings)
+            or run["settings"] != self.settings.model_dump(mode="json")
+            or run.get("evaluation_records_sha256")
+            != records_sha256(load_data(self.settings)[2])
+            or run["policy_hashes"] != self.retriever.source_hashes
+        )
+        return run
+
+    def run(self, action):
+        """Run one model operation at a time; return a conflict if busy."""
+        # PEFT toggles the adapter on the shared model. Never interleave requests.
+        if not self.lock.acquire(blocking=False):
+            raise HTTPException(409, "Northstar is busy. Try again shortly.")
+        try:
+            return action()
+        except (ValueError, FileExistsError) as error:
+            raise HTTPException(422, str(error)) from error
+        finally:
+            self.lock.release()
+
+    def train_adapter(self):
+        """Load the training split and save a new local adapter."""
+        _, examples, _ = load_data(self.settings)
+        return train(self.settings, examples)
+
+    def evaluate(self):
+        """Benchmark both paths against the current indexed policies."""
+        if not self.trained:
+            raise HTTPException(409, "Train the adapter first.")
+        documents, _, cases = load_data(self.settings)
+        if self.retriever.source_hashes != {
+            d.document_id: d.source_hash for d in documents
+        }:
+            raise HTTPException(409, "Policies changed. Restart Northstar.")
+        if records_sha256(cases) != records_sha256(self.cases):
+            raise HTTPException(409, "Evaluation cases changed. Restart Northstar.")
+        return benchmark(
+            self.settings,
+            self.cases,
+            self.retriever,
+            self.model(),
+            report_dir=self.settings.artifact_dir / "reports",
+        )
+
+
+@asynccontextmanager
+async def lifespan(app):
+    """Open the workspace at app startup and close its index on shutdown."""
+    workspace = Northstar(load_settings())
+    app.state.workspace = workspace
+    try:
+        yield
+    finally:
+        workspace.retriever.close()
+
+
+app = FastAPI(title="Northstar", lifespan=lifespan)
+app.add_middleware(
+    TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
+)
+
+
+@app.middleware("http")
+async def local_only(request: Request, call_next):
+    """Reject cross-origin browser requests that change local state."""
+    from fastapi.responses import JSONResponse
+
+    origin = request.headers.get("origin")
+    if (
+        request.method == "POST"
+        and origin
+        and origin != str(request.base_url).rstrip("/")
+    ):
+        return JSONResponse(
+            {"detail": "Use the local Northstar page."}, status_code=403
+        )
+    return await call_next(request)
+
+
+@app.get("/api/workspace")
+def workspace(request: Request):
+    """Return the current adapter, cases, and retrieval settings."""
+    service = request.app.state.workspace
+    return {
+        "trained": service.trained,
+        "incomplete": service.settings.adapter_dir.exists() and not service.trained,
+        "cases": service.cases,
+        "chunks": service.retriever.chunks,
+        "threshold": service.settings.min_score,
+        "top_k": service.settings.top_k,
+    }
+
+
+@app.post("/api/ask")
+def ask(payload: Question, request: Request):
+    """Answer one question using the shared workspace."""
+    service = request.app.state.workspace
+    return service.run(lambda: service.compare(payload.question.strip()))
+
+
+@app.post("/api/train")
+def training(request: Request):
+    """Train the local adapter without overwriting an existing one."""
+    service = request.app.state.workspace
+    return service.run(service.train_adapter)
+
+
+@app.post("/api/evaluate")
+def evaluate(request: Request):
+    """Benchmark both paths against the current indexed policies."""
+    service = request.app.state.workspace
+    return service.run(service.evaluate)
+
+
+@app.get("/api/results")
+def results(request: Request):
+    """Return the saved comparison, if one exists."""
+    service = request.app.state.workspace
+    return service.run(service.saved_results)
+
+
+app.mount("/", StaticFiles(directory=Path(__file__).with_name("web"), html=True))

@@ -38,6 +38,15 @@ def adapter_id(settings):
     return digest.hexdigest()
 
 
+def adapter_training_source_matches(settings, metadata=None):
+    """Check that the training source file still matches the adapter record."""
+    if metadata is None:
+        metadata = json.loads((settings.adapter_dir / "training.json").read_text())
+    expected = metadata.get("training_source_sha256", metadata.get("training_sha256"))
+    training_path = settings.data_dir / "training/instruction_examples.jsonl"
+    return expected == sha256(training_path.read_bytes()).hexdigest()
+
+
 def messages(question: str, context: str):
     """Build the shared prompt for training and inference."""
     return [
@@ -158,11 +167,7 @@ class Generator:
             != sha256(self.tokenizer.chat_template.encode()).hexdigest()
         ):
             raise ValueError("Adapter tokenizer chat template does not match")
-        training_path = self.settings.data_dir / "training/instruction_examples.jsonl"
-        if (
-            metadata.get("training_source_sha256", metadata.get("training_sha256"))
-            != sha256(training_path.read_bytes()).hexdigest()
-        ):
+        if not adapter_training_source_matches(self.settings, metadata):
             raise ValueError(
                 "Training data changed since adapter creation; retrain explicitly"
             )
