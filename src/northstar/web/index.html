@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Northstar Support</title><link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script></head>
+<body>
+<header class="top"><div class="width top-inner">
+<a class="brand" href="/"><span class="brand-icon">✦</span><span>Northstar <span class="brand-light">Support</span></span></a>
+<nav><a href="#ask">Ask</a><a href="#cases">Cases</a><a href="#evaluation">Evaluation</a><a href="#index">Index</a></nav>
+<a href="/docs">API docs ↗</a></div></header>
+<main class="width">
+<p id="status" role="status">Loading policies…</p>
+<section id="ask"><h1>Ask a support question</h1>
+<p>Compare two replies using the same evidence. This experiment can give incorrect advice.</p>
+<div class="grid"><div>
+<form><label for="question">Question</label>
+<textarea id="question" maxlength="2048" rows="3" required placeholder="How long does standard shipping take?"></textarea>
+<div class="actions"><button type="button" class="secondary" id="sample">Random question</button><button>Ask Northstar</button></div></form>
+<div id="answers" aria-live="polite"></div></div>
+<aside><h2>Ranked evidence</h2><p id="settings"></p><div id="hits"></div></aside></div></section>
+<section hidden id="cases"><h1>Test cases</h1><p>Choose a held-out question to try it in Ask. Expected sources are for scoring only.</p><div id="questions"></div></section>
+<section hidden id="evaluation"><h1>Evaluation</h1><p>Train once on the supplied examples. Run the comparison to replace the saved local results. The written report stays intact.</p>
+<div class="actions"><button id="train">Train adapter</button><button id="evaluate">Run comparison</button></div>
+<div id="scores"></div></section>
+<section hidden id="index"><h1>Policy index</h1><p>These are the passages available to both systems.</p><div id="chunks"></div></section>
+</main></body></html>
