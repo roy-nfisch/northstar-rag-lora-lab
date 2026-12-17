@@ -52,7 +52,6 @@ flowchart LR
 | [**data/knowledge_base**](data/knowledge_base/) | Approved support policies the assistant may cite. |
 | [**data/training**](data/training/) | Example support replies for training the LoRA adapter. |
 | [**data/evaluation**](data/evaluation/) | Labeled questions for benchmarking both systems. |
-| [**solution**](solution/README.md) | Runnable reference implementation and tests. Inspect after attempting the project. |
 | [**.env.example**](.env.example) | Local model and retrieval configuration template. |
 | [**pyproject.toml**](pyproject.toml) | Project configuration and dependencies. |
 | [**uv.lock**](uv.lock) | Dependency lock file. |
@@ -116,7 +115,7 @@ cd <repo-name>
 uv sync
 ```
 
-The first training and evaluation runs download the configured public models from the [Hugging Face Hub](https://huggingface.co/docs/hub/index). The reference solution uses local Sentence Transformers embeddings, Qdrant local mode, and SmolLM2 with PEFT. The default base and embedding model revisions are pinned. Set `BASE_MODEL_REVISION` or `EMBEDDING_REVISION` explicitly when changing models. No hosted service or API key is required. Keep generated adapters, vector storage, and evaluation traces out of Git.
+Keep generated adapters, vector storage, and evaluation traces out of Git.
 
 ---
 
@@ -128,7 +127,7 @@ Copy the default local model and retrieval settings:
 cp .env.example .env
 ```
 
-The reference solution runs locally without a hosted API key. Keep the default settings for your first run; `.env` lets you change them later.
+Use `.env` to override the default settings.
 
 > [!CAUTION]
 > Never commit `.env`. It is git-ignored because environment files often hold secrets. Only `.env.example`, with placeholder or default values, belongs in the repository.
@@ -146,7 +145,7 @@ Launch VS Code in the project root folder:
 code .
 ```
 
-Select the Python interpreter in `.venv/` created by `uv sync`. Run the [reference solution commands](solution/README.md#run-the-reference-workflow) from the project root.
+Select the Python interpreter in `.venv/` created by `uv sync`.
 
 ## Required Deliverables
 
