@@ -74,6 +74,8 @@ Restart the app after editing the policy files or evaluation cases. If the train
 
 If the best retrieval score is too low, the system declines to answer. Otherwise, it generates a reply and checks that its citations refer to the retrieved sources.
 
+**Current result:** LoRA improved citation formatting, but both systems declined only 2 of 4 unsupported questions. Some accepted replies contradicted policy. The unsupported-question requirement is not met; do not use this assistant for customers.
+
 A valid citation does **not** prove that the answer is correct. The [evaluation report](reports/evaluation_report.md) shows cases where the adapter improved citation formatting but still gave incorrect advice. This is a learning project, not a customer support service.
 
 ## Retrieval flow
@@ -195,3 +197,8 @@ These tests do not download models. The real training and comparison run is a se
 - [training.py](src/northstar/training.py) trains and saves the adapter.
 - [generation.py](src/northstar/generation.py) builds prompts, switches the adapter, and checks replies.
 - [evaluation.py](src/northstar/evaluation.py) compares both systems and writes the reports.
+
+## Parked experiments
+
+The 0.70 threshold and exact-policy-quote experiment is preserved in
+[lab/](lab/README.md) for later exploration. It is not used by the app.
