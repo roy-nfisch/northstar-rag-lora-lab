@@ -61,7 +61,9 @@ Open [Northstar](http://127.0.0.1:8765) to ask questions, train an adapter, or r
 
 Rejected replies show an orange warning on the answer card. The app logs the system, rejection reason, and token limit at warning level, without logging the question or reply. A rejected reply is hidden rather than shown as an answer.
 
-Restart the app after editing the policy files or evaluation cases. If the training examples change, the old adapter is no longer used and its saved results are marked stale. Train in a new artifact directory to compare again.
+Restart the app after editing policies or evaluation cases. The Evaluation page flags old scores when you reload it after these edits or a change to the prompt or scoring rules. Run a new comparison to refresh the scores.
+
+If the training examples change, the old adapter is no longer used and its saved results are marked stale. Train in a new artifact directory to compare again.
 
 ## How the comparison works
 
@@ -182,11 +184,10 @@ Keep `.env`, trained adapters, and generated reports out of Git. The written [ev
 
 ## Tests
 
-Tests are grouped by component and marked as `unit` or `integration`. To check the training and evaluation code:
+Tests are grouped by component and marked as `unit` or `integration`. Run the full suite, including the API tests, with the command below. Install Node.js to include the UI rendering test; otherwise it is skipped.
 
 ```bash
-HF_HUB_OFFLINE=1 uv run --locked python -m pytest -q \
-  tests/answering tests/evaluation tests/data/test_dataset.py
+HF_HUB_OFFLINE=1 uv run --locked python -m pytest -q
 ```
 
 These tests do not download models. The real training and comparison run is a separate check.

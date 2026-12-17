@@ -14,6 +14,16 @@ from .generation import PROMPT_VERSION, SYSTEM, adapter_id
 ANSWER_POLICY_VERSION = "retrieval-and-citations-v1"
 
 
+def evaluation_rules():
+    """Identify the prompt and scoring rules used for a comparison."""
+    return {
+        "metric_rubric_version": "northstar-deterministic-v2",
+        "prompt_version": PROMPT_VERSION,
+        "answer_policy_version": ANSWER_POLICY_VERSION,
+        "system_prompt": SYSTEM,
+    }
+
+
 def contains(text, term):
     """Match a rubric term without matching part of another word."""
     return (
@@ -167,10 +177,7 @@ def _build_report(settings, policy_hashes, rows, fingerprint, records_hash):
     """Combine scores, per-question traces, and reproducibility information."""
     return {
         "adapter_id": fingerprint,
-        "metric_rubric_version": "northstar-deterministic-v2",
-        "prompt_version": PROMPT_VERSION,
-        "answer_policy_version": ANSWER_POLICY_VERSION,
-        "system_prompt": SYSTEM,
+        **evaluation_rules(),
         "environment": {
             name: version(name)
             for name in (
