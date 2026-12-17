@@ -1,4 +1,4 @@
-# Fine-Tuning + RAG Project
+# Northstar RAG + LoRA Lab
 
 Use this repository as a **template** for your hybrid language-model
 project. Build an assistant for the fictional Northstar customer-support team
@@ -12,6 +12,17 @@ vector search, and parameter-efficient fine-tuning.
 It follows the earlier strategy lesson by turning the selected hybrid pattern
 into an assessed implementation with a real local fine-tuning run and a
 measured comparison against a baseline RAG system.
+
+## What LoRA trains
+
+[The 16 examples](data/training/instruction_examples.jsonl) each provide a
+support question, policy evidence, and a target reply. The planned training
+keeps SmolLM2 frozen, updates a small LoRA adapter, and computes loss only
+on the assistant reply tokens.
+
+The adapter practices concise replies, citing the policy, and declining when
+the evidence is insufficient. Retrieval still supplies the current policy
+at runtime; the evaluation questions are not used in training.
 
 ## Learning Objectives
 
