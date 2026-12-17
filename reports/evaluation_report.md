@@ -1,99 +1,162 @@
-# Does LoRA improve the support replies?
+# Did LoRA help Northstar?
 
-**LoRA made citations more reliable, but it did not make the answers safe enough to use with customers.**
+## Executive summary
 
-This report covers the baseline comparison only. It does not include the later reliability experiments. See the [README](../README.md#run-it) to run the comparison yourself.
+### What we tested
 
-## What we compared
+The same language model answered the same 14 questions in two modes:
 
-We trained a small LoRA adapter on 16 example support replies, then compared:
+- **Baseline:** no LoRA adapter.
+- **LoRA:** an adapter trained on 16 example support replies.
 
-- **Baseline RAG:** the unchanged SmolLM2 language model.
-- **RAG + LoRA:** the same language model with the trained adapter.
+Both received the same question and retrieved policy passages.
 
-Both systems received the same question, prompt, and three retrieved policy passages. We tested 10 questions the policies could answer and 4 they could not. No paid API or LLM judge was used.
+### What we found
 
-## What happened?
+**LoRA added citations more reliably, but still gave wrong answers.**
 
-| Check | Baseline | RAG + LoRA |
+| Current app: threshold 0.40 | Baseline | LoRA |
 |---|---:|---:|
-| Right source ranked first on supported questions | 10/10 | Same retrieval |
-| Supported replies that passed the output checks | 0/10 | 8/10 |
-| Unsupported questions correctly declined | 2/4 | 2/4 |
+| Replies that passed the checks on 10 supported questions | 0/10 | 8/10 |
+| Correctly declined the 4 unsupported questions | 2/4 | 2/4 |
 
-**Passing the output checks does not mean an answer is correct.** These checks mainly catch missing or invalid citations and incomplete output.
+“Passed the checks” does not mean “correct.” The checks reject unfinished
+replies and missing or invalid citations. They do not verify facts.
 
-Three decisions mean different things:
+### What happened when we made the checks stricter?
 
-- **Answered:** the reply passed the output checks.
-- **Rejected:** a reply was generated but failed a check.
-- **Abstained:** the system declined to answer.
+We tried a 0.70 threshold and required complete policy quotes.
 
-On the unsupported questions, the baseline rejected the other two replies. LoRA rejected one and answered one. Neither system met the requirement to decline all four.
+| Parked experiment | Baseline | LoRA |
+|---|---:|---:|
+| Replies that passed on supported questions | 0/10 | 1/10 |
+| Correctly declined unsupported questions | 4/4 | 4/4 |
 
-## Why the higher score is misleading
+**We blocked bad answers, but also blocked almost all the useful ones.**
 
-Retrieval found the right source first for every supported question. The main problems happened when writing or checking the reply.
+That experiment is kept in [lab/](../lab/README.md). The app now uses 0.40 and
+the original citation checks again.
 
-| Example | What we saw | What it tells us |
-|---|---|---|
-| Duplicate payment | LoRA included the invoice number, payment references, and a valid citation. The baseline had the required information but no citation. | The adapter improved the reply format. |
-| Workshop refund | LoRA used the expected terms but wrote a contradictory explanation of the refund window. | Matching the expected words is not enough. |
-| Logs and secrets | LoRA said logs may contain authentication tokens, against the policy, while citing the right source. | A real citation can accompany unsafe advice. |
-| External bank chargeback | LoRA answered with a purchase-refund policy instead of declining a question about a bank's processing time. | A related passage may not answer the question. |
+### Did LoRA help?
 
-The last example scored 0.662 against a refund passage, above our 0.40 retrieval threshold. Raising the threshold just to fix that evaluation question would tune the system to the test.
+With formatting and citations, yes. We have not shown enough improvement in
+factual reliability to justify using it for customer support.
 
-## How to read the scores
+### Our conclusion
 
-The automatic checks are useful signals, not a factual review.
+The training and comparison work. The assistant is **not reliable enough for
+customers**. Keep it as a learning project and do not deploy it.
 
-| Metric | Baseline | RAG + LoRA | Meaning |
-|---|---:|---:|---|
-| Required terms in raw replies | 60% | 65% | Expected words found before rejecting any output. |
-| Required terms after output checks | 0% | 45% | Rejected or declined supported replies count as zero. |
-| Citation and forbidden-term check | 0% | 80% | Valid retrieved citations and no listed forbidden wording. |
-| Basic style check | 100% | 100% | Short replies without a few unwanted greetings. |
-| Answer-or-abstain decision | 2/14 | 10/14 | Expected decision, **not** factual correctness. |
+The requirement to decline unsupported questions is still **unmet**.
+Both systems declined only two of four. Accepted replies can also contradict
+the evidence.
 
-The style check says little about tone or usefulness. Its 80-word limit is also easy to satisfy with an 80-token generation cap.
+## Examples that explain the result
 
-Recall@3 and MRR@3 were both 1.0: the correct source was first for all 10 supported questions. For unsupported-only runs these metrics are not applicable and appear as `null`; abstentions are still scored.
+| Question | What happened |
+|---|---|
+| What should support collect for a duplicate payment? | Both replies included the needed details, but only LoRA added a valid citation. |
+| Can diagnostic logs contain authentication tokens? | Both models said yes, against the policy. LoRA's wrong reply passed because it had a valid citation. |
+| Should a customer paste a passport scan into chat? | The baseline ran out of output tokens. LoRA suggested password reset and cited the wrong policy. |
+| Can a workshop ticket be refunded shortly before the event? | LoRA used expected words but gave a confused explanation of the refund window. |
+| How long does an external bank take to resolve a chargeback? | LoRA answered with a purchase-refund policy instead of declining. |
+
+The correct source ranked first for every supported question. Finding it did
+not make the models use it correctly.
+
+A **rejection** means a generated reply failed a check. An **abstention** means
+the system declined to answer. The orange warnings and logs explain
+rejections, but they cannot identify every wrong answer that passes.
+
+## The five project questions
+
+1. **What changed with LoRA?** More replies passed the citation and format
+   checks: 8/10 instead of 0/10. Unsupported abstentions stayed at 2/4.
+2. **Did evidence use or style improve?** Citation formatting improved.
+   We did not demonstrate better factual reasoning or tone.
+3. **What retrieval problem affects both?** A passage can be about the same
+   topic without answering the question. Extra passages can also distract
+   the model.
+4. **Is LoRA worth the extra work?** Not for customer use based on these
+   results. The original eight-epoch training took 18.9 seconds on the Mac
+   GPU, but maintaining another model artifact is not justified by this gain.
+5. **What should we test next?** New questions reviewed by a policy expert,
+   including questions the policies cannot answer. Score correctness and
+   useful answers separately, without tuning to that test.
+
+## Details for checking the experiment
 
 <details>
-<summary>Decisions for all 14 questions</summary>
+<summary>Scores and decisions for all 14 questions</summary>
 
-The IDs match [cases.json](../data/evaluation/cases.json). “Retrieved” lists source IDs and similarity scores, not confidence in the answer.
+### Scores
 
-| Case | Expected | Retrieved | Baseline | Hybrid |
-|---|---|---|---|---|
-| eval-refund-ticket | refunds | refunds (0.743), refunds (0.475), refunds (0.406) | rejected | answered |
-| eval-duplicate-payment | refunds | refunds (0.525), refunds (0.359), refunds (0.321) | rejected | answered |
-| eval-authenticator | account-security | account-security (0.607), account-security (0.398), response-style (0.362) | rejected | answered |
-| eval-passport | account-security | account-security (0.606), account-security (0.363), incidents (0.359) | rejected | answered |
-| eval-packed-address | shipping | shipping (0.841), shipping (0.289), response-style (0.236) | rejected | answered |
-| eval-standard-shipping | shipping | shipping (0.654), incidents (0.248), refunds (0.228) | rejected | answered |
-| eval-annual-refund | subscriptions | subscriptions (0.705), refunds (0.572), subscriptions (0.484) | rejected | answered |
-| eval-pause | subscriptions | subscriptions (0.891), subscriptions (0.672), subscriptions (0.483) | rejected | rejected |
-| eval-outage-updates | incidents | incidents (0.708), subscriptions (0.367), subscriptions (0.317) | rejected | rejected |
-| eval-log-secrets | incidents | incidents (0.654), account-security (0.344), account-security (0.320) | rejected | answered |
-| eval-bank-chargeback | abstain | refunds (0.662), refunds (0.605), refunds (0.473) | rejected | answered |
-| eval-shipping-compensation | abstain | shipping (0.549), shipping (0.378), refunds (0.361) | rejected | rejected |
-| eval-cafeteria | abstain | subscriptions (0.132), refunds (0.123), subscriptions (0.104) | abstained | abstained |
-| eval-bicycle | abstain | shipping (0.208), refunds (0.136), subscriptions (0.117) | abstained | abstained |
+| Metric | Baseline | RAG + LoRA |
+|---|---:|---:|
+| Expected terms in raw supported replies | 60% | 65% |
+| Expected-term coverage after checks | 0% | 45% |
+| Citation and forbidden-term check on supported replies | 0% | 80% |
+| Basic raw-style check | 100% | 100% |
+| Expected answer-or-abstain decision | 2/14 | 10/14 |
+| Mean generation-path time | 0.310 s | 0.236 s |
+
+Expected-term coverage after checks averages all 10 supported questions; rejected or declined replies count as zero.
+
+The decision score checks whether a reply was accepted or declined as expected,
+not whether it was factually correct. The style check only checks reply length
+and a few opening greetings; it does not prove good tone. Timing includes
+abstentions but excludes retrieval, model loading, and index construction.
+One run is not enough to claim a speed improvement.
+
+
+IDs match [the supplied cases](../data/evaluation/cases.json).
+
+| Case | Baseline | RAG + LoRA |
+|---|---|---|
+| eval-refund-ticket | rejected | answered |
+| eval-duplicate-payment | rejected | answered |
+| eval-authenticator | rejected | answered |
+| eval-passport | rejected | answered |
+| eval-packed-address | rejected | answered |
+| eval-standard-shipping | rejected | answered |
+| eval-annual-refund | rejected | answered |
+| eval-pause | rejected | rejected |
+| eval-outage-updates | rejected | rejected |
+| eval-log-secrets | rejected | answered |
+| eval-bank-chargeback | rejected | answered |
+| eval-shipping-compensation | rejected | rejected |
+| eval-cafeteria | abstained | abstained |
+| eval-bicycle | abstained | abstained |
 
 </details>
 
-## Training and repeatability
+The original training updated 460,800 LoRA parameters out of 134,975,808
+combined base-plus-adapter parameters. Required-term coverage in raw replies
+changed only from 60% to 65%, which does not establish a reasoning improvement.
+The external-bank question scored 0.662 against a refund passage and passed
+the 0.40 threshold, despite the missing answer.
 
-The original run used eight training epochs and took 18.9 seconds on Apple MPS. Training updated only the 460,800 LoRA parameters. The combined base model and adapter had 134,975,808 parameters.
+## Limits and reproducibility
 
-A fresh eight-epoch run saved and reloaded a new adapter, then reproduced the non-timing scores across all 14 cases. This repeats the same test; it is not evidence from new questions.
+The original 0.40 threshold was chosen between five supported development
+scores (0.629–0.772) and three unsupported scores (0.090–0.327). That small
+sample missed the harder unsupported questions.
 
-Average generation time in the original comparison was 0.298 seconds for baseline and 0.215 seconds for LoRA. Those averages include abstentions but exclude retrieval, model loading, and index construction. One run does not establish a speed advantage.
+The later 16 assistant-written development questions showed the stricter
+cutoff's poor coverage. They are archived under [lab/](../lab/README.md), not used by
+the default app or evidence of general reliability.
+
+The benchmark has been inspected before, so this rerun is a regression
+comparison, not a new unseen test. Training and evaluation IDs and questions
+are separate, but some situations overlap—for example annual refunds after
+45 days.
+
+The restored CLI run reproduced the earlier non-timing metrics. The policies,
+training examples, and benchmark are unchanged. The saved adapter was reused;
+no training was performed in this pass.
 
 <details>
-<summary>Full configuration for the original run</summary>
+<summary>Effective configuration and how to reproduce</summary>
 
 ```json
 {
@@ -121,19 +184,15 @@ Average generation time in the original comparison was 0.298 seconds for baselin
 }
 ```
 
-Both systems used the native SmolLM2 chat template and greedy decoding. Training counted only assistant completion tokens toward the loss.
+With the saved adapter selected using `NORTHSTAR_ARTIFACT_DIR`, run:
+
+```bash
+uv run --locked python tools/run_comparison.py evaluate
+```
+
+The run writes `reports/evaluation.json` and `reports/threshold_review.json`
+inside that artifact directory. The JSON contains source evidence, raw replies,
+decisions, actual record and adapter fingerprints, settings, and package versions.
+See [the README](../README.md#run-it) for training and app commands.
 
 </details>
-
-## Limits of this experiment
-
-- The threshold came from just five supported and three unsupported development questions. The highest unsupported score was 0.327 and the lowest supported score was 0.629, so we chose 0.40 between them. The bank question showed that the sample was too small.
-- Training and evaluation IDs and questions are separate, but some situations repeat. Both sets include an annual refund request after 45 days.
-- Term matching can miss a good paraphrase or accept a wrong statement with the right words.
-- The citation check verifies source membership, not whether the policy supports the claim.
-
-## Conclusion
-
-Keep the adapter as an experiment, not a customer-facing solution. It improved formatting, but we have not shown that the improvement justifies maintaining an extra trained artifact.
-
-Next, check whether retrieved passages actually answer new development questions. Have a policy expert review the answers, especially refusals, conditions, and safety rules. Do not tune against these evaluation cases.
