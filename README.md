@@ -2,9 +2,64 @@
 
 Does fine-tuning help a support assistant follow policy, or just make its answers look better?
 
-This project compares the same small language model with and without a trained LoRA adapter. Both get the same question and retrieved policy passages. Everything runs locally; no paid API or server is needed.
+**RAG** finds relevant policy passages and gives them to the language model with the question. **LoRA** is a small trained add-on that changes how the model responds without changing the base model's weights.
+
+This lab compares the same model with LoRA off and on. Both get the same question and policy passages. Everything runs locally, with no paid API.
 
 [Project brief](project-description.md) · [Evaluation report](reports/evaluation_report.md)
+
+## Run it
+
+Use uv 0.13.5 or newer and Python 3.13.17 or a later 3.13 patch. Run the commands from the repository root.
+
+### Install once
+
+```bash
+uv sync --locked
+```
+
+The first model run downloads the public model weights. Training uses Apple MPS when available, otherwise CPU.
+
+### Option A: Train and compare from the command line
+
+Choose a new directory for the run:
+
+```bash
+export NORTHSTAR_ARTIFACT_DIR=artifacts/run-01
+uv run --locked python tools/run_comparison.py train-and-evaluate
+```
+
+The script trains the adapter, saves it, then reloads it to compare both systems. It prints the scores and saves them in `artifacts/run-01/reports/evaluation.json`. See [Read the results](#read-the-results) for what to look at first.
+
+Training will not overwrite an existing adapter. For another training run, change `run-01` to a new name.
+
+#### Optional: Train or evaluate separately
+
+To train only:
+
+```bash
+uv run --locked python tools/run_comparison.py train
+```
+
+To evaluate a saved adapter without training again:
+
+```bash
+uv run --locked python tools/run_comparison.py evaluate
+```
+
+Keep `NORTHSTAR_ARTIFACT_DIR` set to the directory containing the adapter you want to use.
+
+### Option B: Open the local app
+
+After installing the dependencies, run:
+
+```bash
+uv run --locked python -m uvicorn northstar.api:app --host 127.0.0.1 --port 8765
+```
+
+Open [Northstar](http://127.0.0.1:8765) to ask questions, train an adapter, or run the comparison. To reuse the CLI run, start the app with the same `NORTHSTAR_ARTIFACT_DIR` (for example, `artifacts/run-01`). Keep it on loopback with one worker. [API docs](http://127.0.0.1:8765/docs) are available while it runs.
+
+Restart the app after editing the policy files or evaluation cases. If the training examples change, the old adapter is no longer used and its saved results are marked stale. Train in a new artifact directory to compare again.
 
 ## How the comparison works
 
@@ -48,7 +103,7 @@ flowchart TD
     X[Expected sources and scoring criteria]
     R --> M[Score retrieval]
     X --> M
-    C --> A[Score replies and abstentions]
+    C --> A[Score replies and declines]
     X --> A
     M --> F[Per-question results and summary report]
     A --> F
@@ -91,47 +146,6 @@ The [16 training examples](data/training/instruction_examples.jsonl) each contai
 
 During training, the policy passage is already included in the example. Retrieval only runs when the system answers a new question. The [evaluation questions](data/evaluation/cases.json) are kept out of training.
 
-## Run it
-
-Use uv 0.13.5 or newer and Python 3.13.17 or a later 3.13 patch. Run the commands from the repository root.
-
-### 1. Install the dependencies
-
-```bash
-uv sync --locked
-```
-
-The first model run downloads the public model weights. Training uses Apple MPS when available, otherwise CPU.
-
-### 2. Train and compare
-
-Choose a new directory for the run:
-
-```bash
-export NORTHSTAR_ARTIFACT_DIR=artifacts/run-01
-uv run --locked python tools/run_comparison.py train-and-evaluate
-```
-
-The script trains the adapter, saves it, then reloads it to compare both systems. It prints the scores and the location of the reports.
-
-Training will not overwrite an existing adapter. For another training run, change `run-01` to a new name.
-
-### 3. Run either step on its own
-
-To train only:
-
-```bash
-uv run --locked python tools/run_comparison.py train
-```
-
-To evaluate a saved adapter without training again:
-
-```bash
-uv run --locked python tools/run_comparison.py evaluate
-```
-
-Keep `NORTHSTAR_ARTIFACT_DIR` set to the directory containing the adapter you want to use.
-
 ## Read the results
 
 Each run saves its files together:
@@ -152,7 +166,7 @@ Start with the individual replies, not just the average score:
 
 The automatic checks use term matches and citation rules. They can miss wrong claims or reject good paraphrases. A rejected reply failed a check; an abstention means the system declined to answer. They are scored separately.
 
-For runs containing only unsupported questions, retrieval recall and MRR are not applicable and appear as `null`. The report still scores abstentions.
+For runs containing only unsupported questions, retrieval recall and mean reciprocal rank (MRR) are not applicable and appear as `null`. The report still scores abstentions.
 
 The training and evaluation records each get a content fingerprint. Changing a record, selecting a subset, or changing the order changes that fingerprint. The training source file has a separate hash for the adapter reload check.
 
