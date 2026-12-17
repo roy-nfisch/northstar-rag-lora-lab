@@ -59,6 +59,8 @@ uv run --locked python -m uvicorn northstar.api:app --host 127.0.0.1 --port 8765
 
 Open [Northstar](http://127.0.0.1:8765) to ask questions, train an adapter, or run the comparison. To reuse the CLI run, start the app with the same `NORTHSTAR_ARTIFACT_DIR` (for example, `artifacts/run-01`). Keep it on loopback with one worker. [API docs](http://127.0.0.1:8765/docs) are available while it runs.
 
+Rejected replies show an orange warning on the answer card. The app logs the system, rejection reason, and token limit at warning level, without logging the question or reply. A rejected reply is hidden rather than shown as an answer.
+
 Restart the app after editing the policy files or evaluation cases. If the training examples change, the old adapter is no longer used and its saved results are marked stale. Train in a new artifact directory to compare again.
 
 ## How the comparison works

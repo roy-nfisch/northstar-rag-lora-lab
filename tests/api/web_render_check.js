@@ -4,6 +4,8 @@ const vm = require('node:vm');
 
 class Element {
   children = [];
+  attributes = {};
+  setAttribute(name, value) { this.attributes[name] = value; }
   append(child) { this.children.push(child); }
   replaceChildren() { this.children = []; }
 }
@@ -46,3 +48,16 @@ assert(scores.children.some(child => child.children.some(node => node.textConten
 
 context.results({...run, retrieval: {recall: 0.75, reciprocal_rank: 0.5}});
 assert(scores.children.some(child => child.textContent === 'Document recall@3: 0.75 · MRR: 0.50'));
+
+const replies = new Element();
+context.replies(replies, {
+  baseline: {status: 'rejected', raw: 'PRIVATE REPLY', text: '', seconds: 0,
+    reason: 'generation reached token limit'},
+  hybrid: {status: 'rejected', text: '', seconds: 0,
+    reason: 'missing or unrecognised citation'},
+});
+const warnings = replies.children.flatMap(card => card.children).filter(node => node.attributes.role === 'alert');
+assert.equal(warnings.length, 2);
+assert(warnings[0].textContent.includes('hidden because it was incomplete'));
+assert(warnings[1].textContent.includes('missing or unrecognised citation'));
+assert(!JSON.stringify(replies).includes('PRIVATE REPLY'));

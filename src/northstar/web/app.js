@@ -46,7 +46,16 @@ function replies(parent, answers, warning) {
     add(card,'h2',label);
     if (!answer) {add(card,'p',warning || 'Train the adapter in Evaluation to compare replies.');continue;}
     add(card,'small',answer.status+' · '+Math.round(answer.seconds*1000)+' ms');
-    add(card,'p',answer.text || answer.reason);
+    if (answer.status === 'rejected') {
+      const message = answer.reason === 'generation reached token limit'
+        ? 'Reply stopped at the token limit and was hidden because it was incomplete.'
+        : 'Reply was hidden because it failed a check: '+answer.reason+'.';
+      const warning = add(card,'p','⚠ '+message);
+      warning.className = 'reply-warning';
+      warning.setAttribute('role','alert');
+    } else {
+      add(card,'p',answer.text || answer.reason);
+    }
     if (answer.status === 'abstained' && answer.reason) add(card,'small',answer.reason);
   }
 }
