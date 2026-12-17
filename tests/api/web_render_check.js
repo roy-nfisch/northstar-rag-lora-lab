@@ -46,8 +46,13 @@ assert(scores.children.some(child => child.textContent === 'Document recall@3: N
 assert(scores.children.some(child => child.children.some(node => node.textContent === 'decision accuracy: 1.000')));
 assert(scores.children.some(child => child.children.some(node => node.textContent === 'An unsupported question')));
 
+context.results({...run, stale: true});
+assert(scores.children.some(child => child.textContent.includes('scores are out of date')));
+
 context.results({...run, retrieval: {recall: 0.75, reciprocal_rank: 0.5}});
 assert(scores.children.some(child => child.textContent === 'Document recall@3: 0.75 · MRR: 0.50'));
+
+assert(!scores.children.some(child => child.textContent.includes('scores are out of date')));
 
 const replies = new Element();
 context.replies(replies, {
@@ -61,3 +66,39 @@ assert.equal(warnings.length, 2);
 assert(warnings[0].textContent.includes('hidden because it was incomplete'));
 assert(warnings[1].textContent.includes('missing or unrecognised citation'));
 assert(!JSON.stringify(replies).includes('PRIVATE REPLY'));
+
+async function checkFormErrors() {
+  const calls = [];
+  let incomplete = false;
+  context.fetch = async path => {
+    calls.push(path);
+    if (path === '/api/workspace') {
+      return {ok: true, json: async () => ({trained: false, incomplete})};
+    }
+    return {ok: false, json: async () => ({detail: 'Training failed'})};
+  };
+  vm.runInContext('workspace = {trained: false, incomplete: false}', context);
+  await nodes.get('#train').onclick();
+  assert.equal(nodes.get('#train').disabled, false);
+  assert.equal(nodes.get('#status').textContent, 'Training failed');
+
+  incomplete = true;
+  await nodes.get('#train').onclick();
+  assert.equal(nodes.get('#train').disabled, true);
+  assert.equal(nodes.get('#evaluate').disabled, true);
+  assert.match(nodes.get('#status').textContent, /new artifact directory/i);
+
+  const before = calls.length;
+  nodes.get('#question').value = '    ';
+  nodes.get('form').onsubmit({preventDefault() {}});
+  assert.equal(calls.length, before);
+  assert.match(nodes.get('#status').textContent, /enter a question/i);
+
+  context.fetch = async () => { throw new Error('Offline'); };
+  await nodes.get('#train').onclick();
+  assert.equal(nodes.get('#train').disabled, true);
+  assert.equal(nodes.get('#evaluate').disabled, true);
+  assert.match(nodes.get('#status').textContent, /reload the page/i);
+}
+
+checkFormErrors().catch(error => {console.error(error); process.exitCode = 1;});
