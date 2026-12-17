@@ -86,6 +86,34 @@ def write_adapter(settings):
     (folder / "adapter_model.safetensors").write_bytes(b"weights")
 
 
+def test_whitespace_question_skips_retrieval(client):
+    response = client.post("/api/ask", json={"question": "  \t\n "})
+    assert response.status_code == 422
+    assert api.app.state.workspace.retriever.calls == 0
+
+
+@pytest.mark.parametrize("filename", ["adapter_model.safetensors", "training.json"])
+def test_unreadable_adapter_after_load_keeps_baseline(client, monkeypatch, filename):
+    service = api.app.state.workspace
+    write_adapter(service.settings)
+    assert client.post("/api/evaluate").is_success
+    read_bytes = Path.read_bytes
+
+    def deny_read(path):
+        if path == service.settings.adapter_dir / filename:
+            raise PermissionError("private path")
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", deny_read)
+    reply = client.post("/api/ask", json={"question": "Where?"}).json()
+    assert set(reply["answers"]) == {"baseline"}
+    assert "unreadable" in reply["warning"]
+    assert "private path" not in reply["warning"]
+    assert service.loaded_id is None
+    assert client.get("/api/results").json()["stale"]
+    assert client.post("/api/evaluate").status_code == 409
+
+
 def test_incomplete_and_broken_adapter_keep_baseline(client, monkeypatch):
     folder = api.app.state.workspace.settings.adapter_dir
     folder.mkdir(parents=True)
@@ -138,6 +166,38 @@ def test_changed_training_source_invalidates_cached_adapter_and_report(client):
     assert set(reply["answers"]) == {"baseline"}
     assert "training source" in reply["warning"]
     assert service.loaded_id is None
+
+
+def test_policy_edit_marks_scores_stale_before_and_after_restart(client):
+    settings = api.app.state.workspace.settings
+    write_adapter(settings)
+    assert client.post("/api/evaluate").is_success
+    assert not client.get("/api/results").json()["stale"]
+
+    policy = settings.data_dir / "knowledge_base/refunds.md"
+    policy.write_text(policy.read_text() + "\n\nUpdated policy text.\n")
+    assert client.get("/api/results").json()["stale"]
+    assert client.post("/api/evaluate").status_code == 409
+
+    with TestClient(api.app) as restarted:
+        assert restarted.get("/api/results").json()["stale"]
+        assert restarted.post("/api/evaluate").is_success
+        assert not restarted.get("/api/results").json()["stale"]
+
+
+@pytest.mark.parametrize(
+    "field", ["prompt_version", "system_prompt", "metric_rubric_version"]
+)
+def test_old_evaluation_rules_mark_scores_stale(client, field):
+    settings = api.app.state.workspace.settings
+    write_adapter(settings)
+    assert client.post("/api/evaluate").is_success
+    path = settings.artifact_dir / "reports/evaluation.json"
+    report = json.loads(path.read_text())
+    assert report[field]
+    report[field] = "previous"
+    path.write_text(json.dumps(report))
+    assert client.get("/api/results").json()["stale"]
 
 
 def test_changed_cases_require_restart_before_benchmark(client):

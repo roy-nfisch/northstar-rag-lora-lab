@@ -12,8 +12,8 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .data import load_data, records_sha256
-from .evaluation import ANSWER_POLICY_VERSION, adapter_id, benchmark
-from .generation import Generator, adapter_training_source_matches
+from .evaluation import benchmark, evaluation_rules
+from .generation import Generator, adapter_id, adapter_training_source_matches
 from .retrieval import Retriever
 from .settings import load_settings
 from .training import train
@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 class Question(BaseModel):
     """Validate the question received by the prediction endpoint."""
 
-    question: str = Field(min_length=1, max_length=2048)
+    question: str = Field(min_length=1, max_length=2048, pattern=r"\S")
 
 
 class Northstar:
@@ -50,6 +50,13 @@ class Northstar:
             )
         )
 
+    def _adapter_id(self):
+        """An unreadable adapter cannot be used or matched to saved scores."""
+        try:
+            return adapter_id(self.settings)
+        except OSError:
+            return None
+
     def _training_source_is_current(self):
         """Treat missing or unreadable adapter provenance as incompatible."""
         try:
@@ -59,10 +66,15 @@ class Northstar:
 
     def model(self):
         """Discard partially loaded or replaced adapters before serving a baseline."""
-        current = adapter_id(self.settings) if self.trained else None
-        if current and not self._training_source_is_current():
+        trained = self.trained
+        current = self._adapter_id() if trained else None
+        if trained and (current is None or not self._training_source_is_current()):
             self.generator = None
             self.loaded_id = None
+            if current is None:
+                raise HTTPException(
+                    409, "Adapter files are unreadable. Check permissions."
+                )
             raise HTTPException(
                 409,
                 "Adapter training source is missing or changed. Train a new adapter.",
@@ -107,6 +119,17 @@ class Northstar:
                 )
         return {"answers": answers, "evidence": hits, "warning": warning}
 
+    def _restart_reason(self):
+        """Check whether the files still match the workspace loaded at startup."""
+        documents, _, cases = load_data(self.settings)
+        if self.retriever.source_hashes != {
+            d.document_id: d.source_hash for d in documents
+        }:
+            return "Policies changed. Restart Northstar."
+        if records_sha256(cases) != records_sha256(self.cases):
+            return "Evaluation cases changed. Restart Northstar."
+        return None
+
     def saved_results(self):
         """Read the last benchmark and flag results from a different setup."""
         path = self.settings.artifact_dir / "reports" / "evaluation.json"
@@ -114,13 +137,14 @@ class Northstar:
             return None
         run = json.loads(path.read_text())
         run["stale"] = (
-            run.get("answer_policy_version") != ANSWER_POLICY_VERSION
+            any(run.get(key) != value for key, value in evaluation_rules().items())
             or not self.trained
             or not self._training_source_is_current()
-            or run.get("adapter_id") != adapter_id(self.settings)
+            or not run.get("adapter_id")
+            or run["adapter_id"] != self._adapter_id()
             or run["settings"] != self.settings.model_dump(mode="json")
-            or run.get("evaluation_records_sha256")
-            != records_sha256(load_data(self.settings)[2])
+            or self._restart_reason() is not None
+            or run.get("evaluation_records_sha256") != records_sha256(self.cases)
             or run["policy_hashes"] != self.retriever.source_hashes
         )
         return run
@@ -146,13 +170,9 @@ class Northstar:
         """Benchmark both paths against the current indexed policies."""
         if not self.trained:
             raise HTTPException(409, "Train the adapter first.")
-        documents, _, cases = load_data(self.settings)
-        if self.retriever.source_hashes != {
-            d.document_id: d.source_hash for d in documents
-        }:
-            raise HTTPException(409, "Policies changed. Restart Northstar.")
-        if records_sha256(cases) != records_sha256(self.cases):
-            raise HTTPException(409, "Evaluation cases changed. Restart Northstar.")
+        reason = self._restart_reason()
+        if reason:
+            raise HTTPException(409, reason)
         return benchmark(
             self.settings,
             self.cases,
