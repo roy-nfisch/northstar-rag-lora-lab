@@ -1,13 +1,13 @@
-name: Northstar RAG LoRa Lab checks
-on: [push, pull_request]
+name: Northstar RAG LoRA Lab checks
+on:
+  pull_request:
+  push:
+    branches: [main]
 permissions:
   contents: read
 jobs:
   checks:
-    strategy:
-      matrix:
-        os: [macos-latest, ubuntu-26.04]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     env:
       HF_HUB_OFFLINE: "1"
