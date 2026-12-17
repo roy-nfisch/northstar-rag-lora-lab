@@ -2,6 +2,7 @@
 
 import json
 import re
+from hashlib import sha256
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -45,6 +46,17 @@ class EvaluationCase(Record):
                 "Supported cases need sources; unsupported cases must have none"
             )
         return self
+
+
+def records_sha256(records) -> str:
+    """Hash validated record content in run order, independent of file formatting."""
+    payload = json.dumps(
+        [record.model_dump(mode="json") for record in records],
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    return sha256(payload.encode("utf-8")).hexdigest()
 
 
 def validate_unique(records):
