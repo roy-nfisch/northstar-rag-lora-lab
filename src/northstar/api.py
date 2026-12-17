@@ -1,12 +1,14 @@
-"""Local Northstar workspace. Run a single worker on loopback."""
+"""Northstar RAG + LoRA Lab. Use one worker and publish only to loopback."""
 
 import json
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Lock
+from time import monotonic
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -14,6 +16,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .data import load_data, records_sha256
 from .evaluation import benchmark, evaluation_rules
 from .generation import Generator, adapter_id, adapter_training_source_matches
+from .monitoring import Monitor
 from .retrieval import Retriever
 from .settings import load_settings
 from .training import train
@@ -37,6 +40,7 @@ class Northstar:
         self.generator = None
         self.loaded_id = None
         self.lock = Lock()
+        self.monitor = Monitor()
 
     @property
     def trained(self):
@@ -117,6 +121,7 @@ class Northstar:
                     answer.reason,
                     self.settings.max_new_tokens,
                 )
+        self.monitor.answers(answers)
         return {"answers": answers, "evidence": hits, "warning": warning}
 
     def _restart_reason(self):
@@ -125,9 +130,9 @@ class Northstar:
         if self.retriever.source_hashes != {
             d.document_id: d.source_hash for d in documents
         }:
-            return "Policies changed. Restart Northstar."
+            return "Policies changed. Restart the lab."
         if records_sha256(cases) != records_sha256(self.cases):
-            return "Evaluation cases changed. Restart Northstar."
+            return "Evaluation cases changed. Restart the lab."
         return None
 
     def saved_results(self):
@@ -153,7 +158,7 @@ class Northstar:
         """Run one model operation at a time; return a conflict if busy."""
         # PEFT toggles the adapter on the shared model. Never interleave requests.
         if not self.lock.acquire(blocking=False):
-            raise HTTPException(409, "Northstar is busy. Try again shortly.")
+            raise HTTPException(409, "The lab is busy. Try again shortly.")
         try:
             return action()
         except (ValueError, FileExistsError) as error:
@@ -193,9 +198,10 @@ async def lifespan(app):
         workspace.retriever.close()
 
 
-app = FastAPI(title="Northstar", lifespan=lifespan)
+app = FastAPI(title="Northstar RAG + LoRA Lab", lifespan=lifespan)
 app.add_middleware(
-    TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
+    TrustedHostMiddleware,
+    allowed_hosts=["localhost", "127.0.0.1", "testserver", "northstar"],
 )
 
 
@@ -210,10 +216,45 @@ async def local_only(request: Request, call_next):
         and origin
         and origin != str(request.base_url).rstrip("/")
     ):
-        return JSONResponse(
-            {"detail": "Use the local Northstar page."}, status_code=403
-        )
+        return JSONResponse({"detail": "Use the local lab page."}, status_code=403)
     return await call_next(request)
+
+
+@app.middleware("http")
+async def measure_requests(request: Request, call_next):
+    """Record aggregate latency and error counts without retaining request data."""
+    started = monotonic()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        request.app.state.workspace.monitor.request(status, monotonic() - started)
+
+
+@app.get("/health")
+def health(request: Request):
+    """Confirm the app and policy index started, not model-answer correctness."""
+    return {
+        "status": "ok",
+        "serve_only": request.app.state.workspace.settings.serve_only,
+    }
+
+
+@app.get("/api/metrics")
+def metrics(request: Request):
+    """Return process-local counters; polling requests count after the response."""
+    return request.app.state.workspace.monitor.snapshot()
+
+
+@app.get("/metrics", include_in_schema=False)
+def prometheus_metrics(request: Request):
+    """Expose the same aggregate counters to the optional Prometheus service."""
+    return Response(
+        request.app.state.workspace.monitor.prometheus(),
+        media_type="text/plain; version=0.0.4; charset=utf-8",
+    )
 
 
 @app.get("/api/workspace")
@@ -222,6 +263,7 @@ def workspace(request: Request):
     service = request.app.state.workspace
     return {
         "trained": service.trained,
+        "serve_only": service.settings.serve_only,
         "incomplete": service.settings.adapter_dir.exists() and not service.trained,
         "cases": service.cases,
         "chunks": service.retriever.chunks,
@@ -241,6 +283,10 @@ def ask(payload: Question, request: Request):
 def training(request: Request):
     """Train the local adapter without overwriting an existing one."""
     service = request.app.state.workspace
+    if service.settings.serve_only:
+        raise HTTPException(
+            403, "Serving only. Train on the host, then restart with the saved adapter."
+        )
     return service.run(service.train_adapter)
 
 
@@ -248,6 +294,8 @@ def training(request: Request):
 def evaluate(request: Request):
     """Benchmark both paths against the current indexed policies."""
     service = request.app.state.workspace
+    if service.settings.serve_only:
+        raise HTTPException(403, "Serving only. Run the comparison on the host.")
     return service.run(service.evaluate)
 
 

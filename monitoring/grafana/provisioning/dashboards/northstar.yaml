@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: Northstar
+    folder: Northstar RAG + LoRA Lab
+    folderUid: northstar-rag-lora-lab
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards

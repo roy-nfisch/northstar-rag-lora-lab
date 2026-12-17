@@ -1,4 +1,4 @@
-# Did LoRA help Northstar?
+# Northstar RAG + LoRA Lab: evaluation
 
 ## Executive summary
 

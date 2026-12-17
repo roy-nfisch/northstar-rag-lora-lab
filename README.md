@@ -8,6 +8,8 @@ This lab compares the same model with LoRA off and on. Both get the same questio
 
 [Project brief](project-description.md) · [Evaluation report](reports/evaluation_report.md)
 
+[Docker](#option-c-serve-the-app-with-docker) · [Monitoring](#basic-monitoring) · [How it works](#how-the-comparison-works) · [Results](#read-the-results)
+
 ## Run it
 
 Use uv 0.13.5 or newer and Python 3.13.17 or a later 3.13 patch. Run the commands from the repository root.
@@ -57,13 +59,161 @@ After installing the dependencies, run:
 uv run --locked python -m uvicorn northstar.api:app --host 127.0.0.1 --port 8765
 ```
 
-Open [Northstar](http://127.0.0.1:8765) to ask questions, train an adapter, or run the comparison. To reuse the CLI run, start the app with the same `NORTHSTAR_ARTIFACT_DIR` (for example, `artifacts/run-01`). Keep it on loopback with one worker. [API docs](http://127.0.0.1:8765/docs) are available while it runs.
+Open [Northstar RAG + LoRA Lab](http://127.0.0.1:8765) to ask questions, train an adapter, or run the comparison. To reuse the CLI run, start the app with the same `NORTHSTAR_ARTIFACT_DIR` (for example, `artifacts/run-01`). Keep it on loopback with one worker. [API docs](http://127.0.0.1:8765/docs) are available while it runs.
 
 Rejected replies show an orange warning on the answer card. The app logs the system, rejection reason, and token limit at warning level, without logging the question or reply. A rejected reply is hidden rather than shown as an answer.
 
 Restart the app after editing policies or evaluation cases. The Evaluation page flags old scores when you reload it after these edits or a change to the prompt or scoring rules. Run a new comparison to refresh the scores.
 
 If the training examples change, the old adapter is no longer used and its saved results are marked stale. Train in a new artifact directory to compare again.
+
+### Option C: Serve the app with Docker
+
+Train an adapter on the Mac first using Option A or B. Docker serves the
+API and UI on CPU; training and evaluation buttons are disabled there.
+It does not use the Mac GPU or improve answer reliability.
+
+The default adapter path is `./artifacts/local-hybrid/adapter`. If you trained
+in `artifacts/run-01`, set these values in `.env`:
+
+```dotenv
+NORTHSTAR_ADAPTER_PATH=./artifacts/run-01/adapter
+NORTHSTAR_PORT=8766
+```
+
+`NORTHSTAR_ARTIFACT_DIR` chooses where local training saves its files.
+`NORTHSTAR_ADAPTER_PATH` tells Docker which saved **adapter subfolder** to use.
+Docker does not search for it automatically.
+
+Compose connects that Mac folder to a fixed path inside the container:
+
+```text
+Mac:    ./artifacts/run-01/adapter
+                    ↓ read-only bind mount
+Docker: /app/artifacts/served/adapter
+```
+
+Relative paths start from the folder containing `compose.yaml`. The files
+stay on the Mac; they are not copied into the image. On the first question,
+the app loads the base LLM separately, checks the saved adapter and attaches
+its LoRA weights. It does not train again.
+
+The path must contain `training.json`, `adapter_config.json` and
+`adapter_model.safetensors`. It points to the adapter folder, not its parent.
+Do not commit `.env` or adapter files.
+Compose reads the adapter path and app/Grafana ports from `.env`; it does not pass
+the whole file into the container. Model settings keep their defaults.
+
+```bash
+docker compose up --build -d --wait --wait-timeout 240
+docker compose ps
+docker compose logs --tail=50 northstar
+```
+
+Open [Northstar RAG + LoRA Lab in Docker](http://127.0.0.1:8766) or its
+[API docs](http://127.0.0.1:8766/docs). If you change the port, use that port
+in the links and commands too. The host app on port 8765 can stay running.
+
+The first start downloads the public embedding weights. The first question
+also downloads the base LLM weights, so it takes longer. Docker keeps these
+in a named cache volume; the image contains no model weights, local settings
+or credentials. After replacing the adapter, run:
+
+```bash
+docker compose up -d --force-recreate --wait --wait-timeout 240 northstar
+```
+
+Rebuild after changing code or the bundled policy data.
+
+Check the app and send a question:
+
+```bash
+curl -fsS http://127.0.0.1:8766/health
+curl -fsS http://127.0.0.1:8766/api/ask \
+  -H 'Content-Type: application/json' \
+  -d '{"question":"Can diagnostic logs contain authentication tokens?"}'
+curl -fsS http://127.0.0.1:8766/api/metrics
+```
+
+Read the reply critically: the known factual failures still apply. The image
+uses Ubuntu 26.04, a non-root user and Linux CPU-only PyTorch. Compose publishes
+only to loopback, with a read-only filesystem and a writable model cache.
+This is a local learning setup, not an authenticated public service.
+
+To stop it, keeping the model cache:
+
+```bash
+docker compose down
+```
+
+### Basic monitoring
+
+The app exposes basic checks even without Grafana:
+
+| Check | What it tells you |
+|---|---|
+| `/health` and `docker compose ps` | The app and policy index started. This does not load or verify the answering LLM. |
+| `/api/metrics` | Request count, 4xx/5xx counts, mean response-header latency and answer/abstain/reject counts for each answer path. |
+| `docker compose logs northstar` | Startup problems and existing reply-rejection warnings. |
+
+Metrics are aggregate numbers, not answer-quality scores. They contain no
+questions, replies, evidence, user identifiers or request URLs. Counts are
+per process and reset when it restarts. Health checks and polling count as
+requests too; a metrics request appears in the next snapshot. Latency ends
+when response headers are ready, not after the client receives every byte.
+Uvicorn access logging is disabled in Docker to avoid recording URL contents.
+
+Run one worker: counters are not shared across workers, and the language
+model already serializes answer operations.
+
+### Optional: Grafana dashboard
+
+Start the app with monitoring enabled:
+
+```bash
+docker compose --profile monitoring up --build -d --wait --wait-timeout 240
+```
+
+Open [the Northstar RAG + LoRA Lab dashboard](http://127.0.0.1:3001/d/northstar-serving).
+It shows app availability, request counts, client/server errors, mean response
+latency and answer outcomes for baseline and LoRA. Zero errors show green;
+nonzero errors show orange or red. The dashboard and its data source
+are provisioned automatically; no manual setup is needed.
+
+```text
+Lab /metrics → Prometheus stores the numbers → Grafana draws the charts
+```
+
+Prometheus collects every 10 seconds and retains up to seven days of metrics
+in a named volume. It has no published host port. Grafana is on loopback
+port 3001, configurable with `NORTHSTAR_GRAFANA_PORT` in `.env`. Give it a
+few scrapes to draw the charts. App counters reset after restart, but the
+stored history remains.
+
+Availability follows the latest scrape: **Up** means the app is reachable,
+**Down** means the scrape failed, and **Unknown** means no data. Check this
+before trusting old counters. Up does not mean the LLM's answers are correct.
+
+Grafana allows anonymous **viewing only**, with no initial admin account,
+sign-up or basic authentication. This is intentionally a local dashboard,
+not an authenticated service for sharing over a network. Keep the loopback
+binding. Do not expose either service publicly.
+
+To stop everything while keeping the model cache and monitoring history:
+
+```bash
+docker compose --profile monitoring down
+```
+
+For startup problems:
+
+```bash
+docker compose --profile monitoring logs grafana prometheus
+```
+
+Configuration and dashboard files live under [monitoring/](monitoring/).
+There are no automatic alerts or answer-quality grades. An accepted answer
+can still be wrong.
 
 ## How the comparison works
 

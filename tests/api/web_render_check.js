@@ -99,6 +99,11 @@ async function checkFormErrors() {
   assert.equal(nodes.get('#train').disabled, true);
   assert.equal(nodes.get('#evaluate').disabled, true);
   assert.match(nodes.get('#status').textContent, /reload the page/i);
+
+  vm.runInContext('workspace = {trained: true, serve_only: true}', context);
+  await context.run('Serving', async () => {});
+  assert.equal(nodes.get('#train').disabled, true);
+  assert.equal(nodes.get('#evaluate').disabled, true);
 }
 
 checkFormErrors().catch(error => {console.error(error); process.exitCode = 1;});
