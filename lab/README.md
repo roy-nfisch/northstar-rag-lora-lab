@@ -1,7 +1,14 @@
-# The 0.70 threshold experiment
+# Lab experiments
 
-This lab preserves only the stricter experiment we tried before restoring
-the app to 0.40. It is not used by the app or its default tests.
+Open [the current-app walkthrough](01-app-walkthrough.ipynb) to inspect the
+repo and experiment with questions, thresholds 0.40/0.70, baseline/LoRA,
+top-k and the output-token limit. It does not retrain or run the benchmark.
+The notebook uses temporary in-memory settings, not the running app's defaults.
+
+## The archived 0.70 threshold experiment
+
+This separate archive preserves the stricter experiment we tried before
+restoring the app to 0.40. It is not used by the app or its default tests.
 
 | Version | Threshold | Output check | Unsupported questions declined | Supported LoRA replies accepted |
 |---|---:|---|---:|---:|
